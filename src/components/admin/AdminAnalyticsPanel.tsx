@@ -96,9 +96,13 @@ export function AdminAnalyticsPanel({
       .slice(0, 6);
 
     // Payment method share
-    const payMap = { COD: 0, BANK_TRANSFER: 0, CARD: 0 };
+    const payMap = { COD: 0, BANK_TRANSFER: 0 };
     validOrders.forEach((o) => {
-      payMap[o.paymentMethod] = (payMap[o.paymentMethod] || 0) + 1;
+      if (o.paymentMethod === 'BANK_TRANSFER') {
+        payMap.BANK_TRANSFER += 1;
+      } else {
+        payMap.COD += 1;
+      }
     });
 
     // Low stock alerts
@@ -195,12 +199,12 @@ export function AdminAnalyticsPanel({
           <p className="mt-1 text-[11px] text-[#5A5A54]">Trên tổng {analytics.scopedCount} đơn</p>
         </div>
         <div className="p-5">
-          <p className="text-xs text-[#5A5A54]">Thanh toán trực tuyến</p>
+          <p className="text-xs text-[#5A5A54]">Thanh toán VietinBank VietQR</p>
           <p className="mt-1.5 font-mono-tabular text-xl font-semibold text-[#141413]">
-            {analytics.payMap.BANK_TRANSFER + analytics.payMap.CARD} / {analytics.validCount}
+            {analytics.payMap.BANK_TRANSFER} / {analytics.validCount}
           </p>
           <p className="mt-1 text-[11px] text-[#5A5A54]">
-            VietQR: {analytics.payMap.BANK_TRANSFER} · COD: {analytics.payMap.COD}
+            VietinBank VietQR: {analytics.payMap.BANK_TRANSFER} · COD: {analytics.payMap.COD}
           </p>
         </div>
       </div>

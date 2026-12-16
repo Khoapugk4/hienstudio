@@ -4,17 +4,24 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Landmark,
   Plus,
   Printer,
+  RefreshCw,
+  RotateCcw,
   Search,
+  Send,
   ShieldAlert,
+  ShieldCheck,
   Trash2,
+  Truck,
   X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { formatDateTime, formatShortDate, formatVnd } from '../lib/format';
 import type {
+  AfterSalesStatus,
   AuthErrorState,
   InquiryRecord,
   InquiryStatus,
@@ -30,6 +37,18 @@ import { AdminAnalyticsPanel } from './admin/AdminAnalyticsPanel';
 import { AdminCrmInquiriesPanel } from './admin/AdminCrmInquiriesPanel';
 import { AdminVoucherPanel } from './admin/AdminVoucherPanel';
 
+interface LedgerEntry {
+  orderCode: string;
+  sepayTransactionId: string;
+  gateway: string;
+  referenceCode: string;
+  paidAmount: number;
+  transactionDate: string;
+  content: string;
+  paidAtIso: string;
+  source: 'sepay_webhook' | 'sepay_api' | 'admin_reconciled';
+}
+
 interface AdminPageProps {
   isSignedIn: boolean;
   isAdmin: boolean;
@@ -43,13 +62,39 @@ interface AdminPageProps {
   onSignIn: () => void;
   onClearAuthError: () => void;
   onBackToStore: () => void;
+  onGetAdminToken: () => Promise<string | null>;
   onUpdateOrder: (
     orderId: string,
     patch: {
       status?: OrderStatus;
       carrier?: string;
       trackingCode?: string;
+      expectedDeliveryIso?: string;
       adminNote?: string;
+    },
+  ) => Promise<void>;
+  onResolveAfterSales: (
+    orderId: string,
+    status: AfterSalesStatus,
+    adminResponse: string,
+  ) => Promise<void>;
+  onConfirmOrderPayment: (
+    orderId: string,
+    orderCode: string,
+    payment: {
+      paidAmount: number;
+      paidAtIso: string;
+      gateway: string;
+      referenceCode: string;
+    },
+  ) => Promise<void>;
+  onAttachGhnShipment: (
+    orderId: string,
+    orderCode: string,
+    shipment: {
+      trackingCode: string;
+      carrier: string;
+      expectedDeliveryIso?: string;
     },
   ) => Promise<void>;
   onSaveProductOverride: (product: Product) => Promise<void>;
@@ -68,6 +113,13 @@ const STATUS_LABELS: Record<OrderStatus, string> = {
   CANCELLED: 'Đã hủy',
 };
 
+const AFTER_SALES_STATUS_LABELS: Record<AfterSalesStatus, string> = {
+  REQUESTED: 'Chờ duyệt',
+  APPROVED: 'Đã chấp nhận',
+  COMPLETED: 'Hoàn tất',
+  REJECTED: 'Từ chối',
+};
+
 export function AdminPage({
   isSignedIn,
   isAdmin,
@@ -81,7 +133,11 @@ export function AdminPage({
   onSignIn,
   onClearAuthError,
   onBackToStore,
+  onGetAdminToken,
   onUpdateOrder,
+  onResolveAfterSales,
+  onConfirmOrderPayment,
+  onAttachGhnShipment,
   onSaveProductOverride,
   onDeleteReview,
   onSaveVoucher,
@@ -93,12 +149,48 @@ export function AdminPage({
     'analytics' | 'orders' | 'products' | 'vouchers' | 'crm' | 'reviews'
   >('analytics');
   const [orderSearch, setOrderSearch] = useState('');
-  const [orderStatusFilter, setOrderStatusFilter] = useState<'ALL' | OrderStatus>('ALL');
+  const [orderStatusFilter, setOrderStatusFilter] = useState<
+    'ALL' | 'AFTER_SALES' | OrderStatus
+  >('ALL');
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [adminNoteDrafts, setAdminNoteDrafts] = useState<Record<string, string>>({});
+  const [carrierDrafts, setCarrierDrafts] = useState<Record<string, string>>({});
+  const [trackingDrafts, setTrackingDrafts] = useState<Record<string, string>>({});
+  const [afterSalesResponseDrafts, setAfterSalesResponseDrafts] = useState<
+    Record<string, string>
+  >({});
   const [savingOrderId, setSavingOrderId] = useState<string | null>(null);
+  const [resolvingAfterSalesId, setResolvingAfterSalesId] = useState<string | null>(null);
+  const [confirmingPayOrderId, setConfirmingPayOrderId] = useState<string | null>(null);
+  const [creatingGhnOrderId, setCreatingGhnOrderId] = useState<string | null>(null);
+  const [orderActionNotices, setOrderActionNotices] = useState<Record<string, string>>({});
   const [printOrder, setPrintOrder] = useState<OrderRecord | null>(null);
   const [copiedDomain, setCopiedDomain] = useState(false);
+
+  // Server Integration Status & SePay Ledger
+  const [integrationStatus, setIntegrationStatus] = useState<{
+    sepayConfigured: boolean;
+    sepayAccountNumber: string;
+    ghnConfigured: boolean;
+    ghnEnv: string;
+    fromDistrictId: number;
+    fromWardCode: string;
+    appUrl: string;
+  }>({
+    sepayConfigured: false,
+    sepayAccountNumber: '103606120468',
+    ghnConfigured: false,
+    ghnEnv: 'production',
+    fromDistrictId: 1463,
+    fromWardCode: '21806',
+    appUrl: '',
+  });
+  const [showSetupGuide, setShowSetupGuide] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [checkingConfig, setCheckingConfig] = useState(false);
+  const [showLedger, setShowLedger] = useState(false);
+  const [ledgerTransactions, setLedgerTransactions] = useState<LedgerEntry[]>([]);
+  const [loadingLedger, setLoadingLedger] = useState(false);
 
   // Review filter
   const [reviewRatingFilter, setReviewRatingFilter] = useState<number>(0);
@@ -152,9 +244,13 @@ export function AdminPage({
   const filteredOrders = useMemo(() => {
     const q = orderSearch.trim().toLowerCase();
     return orders.filter((ord) => {
-      if (orderStatusFilter !== 'ALL' && ord.status !== orderStatusFilter) return false;
+      if (orderStatusFilter === 'AFTER_SALES') {
+        if (!ord.afterSalesRequest) return false;
+      } else if (orderStatusFilter !== 'ALL' && ord.status !== orderStatusFilter) {
+        return false;
+      }
       if (q) {
-        const hay = `${ord.orderCode} ${ord.customerName} ${ord.customerPhone}`.toLowerCase();
+        const hay = `${ord.orderCode} ${ord.customerName} ${ord.customerPhone} ${ord.trackingCode || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -165,6 +261,73 @@ export function AdminPage({
     if (reviewRatingFilter === 0) return reviews;
     return reviews.filter((r) => r.rating === reviewRatingFilter);
   }, [reviews, reviewRatingFilter]);
+
+  const fetchIntegrationStatus = useCallback(async () => {
+    setCheckingConfig(true);
+    try {
+      const r = await fetch('/api/config/status');
+      if (!r.ok) return;
+      const data = (await r.json()) as {
+        sepayConfigured?: boolean;
+        sepayAccountNumber?: string;
+        ghnConfigured?: boolean;
+        ghnEnv?: string;
+        fromDistrictId?: number;
+        fromWardCode?: string;
+        appUrl?: string;
+      };
+      const next = {
+        sepayConfigured: Boolean(data.sepayConfigured),
+        sepayAccountNumber: data.sepayAccountNumber || '103606120468',
+        ghnConfigured: Boolean(data.ghnConfigured),
+        ghnEnv: data.ghnEnv || 'production',
+        fromDistrictId: Number(data.fromDistrictId || 1463),
+        fromWardCode: data.fromWardCode || '21806',
+        appUrl: data.appUrl || '',
+      };
+      setIntegrationStatus(next);
+      if (!next.sepayConfigured || !next.ghnConfigured) {
+        setShowSetupGuide(true);
+      }
+    } catch {
+      // Ignore transient network errors
+    } finally {
+      setCheckingConfig(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    void fetchIntegrationStatus();
+  }, [isAdmin, fetchIntegrationStatus]);
+
+  const copyConfigText = (id: string, val: string) => {
+    void navigator.clipboard?.writeText(val);
+    setCopiedKey(id);
+    setTimeout(() => setCopiedKey(null), 1800);
+  };
+
+  const loadSepayLedger = useCallback(async () => {
+    setLoadingLedger(true);
+    try {
+      const token = await onGetAdminToken();
+      if (!token) return;
+      const resp = await fetch('/api/payments/ledger', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!resp.ok) return;
+      const data = (await resp.json()) as { transactions?: LedgerEntry[] };
+      setLedgerTransactions(Array.isArray(data.transactions) ? data.transactions : []);
+    } finally {
+      setLoadingLedger(false);
+    }
+  }, [onGetAdminToken]);
+
+  useEffect(() => {
+    if (isAdmin && activeTab === 'orders' && showLedger) {
+      void loadSepayLedger();
+    }
+  }, [isAdmin, activeTab, showLedger, loadSepayLedger]);
 
   const startEditProduct = (product: Product) => {
     setEditingProductId(product.id);
@@ -263,20 +426,35 @@ export function AdminPage({
       'Trang thai',
       'Khach hang',
       'SDT',
+      'Dia chi giao hang',
+      'Tinh / Thanh pho',
       'Phuong thuc',
+      'Trang thai thanh toan',
+      'Don vi van chuyen',
+      'Ma van don',
       'Ma giam gia',
       'Tong thanh toan',
     ];
-    const rows = filteredOrders.map((o) => [
-      o.orderCode,
-      formatShortDate(o.createdAtIso),
-      STATUS_LABELS[o.status],
-      `"${o.customerName.replace(/"/g, '""')}"`,
-      `"${o.customerPhone}"`,
-      o.paymentMethod,
-      o.voucherCode || '',
-      o.totalAmount,
-    ]);
+    const rows = filteredOrders.map((o) => {
+      const fullAddr = [o.shippingAddress, o.shippingWardName, o.shippingDistrictName]
+        .filter(Boolean)
+        .join(', ');
+      return [
+        o.orderCode,
+        formatShortDate(o.createdAtIso),
+        STATUS_LABELS[o.status],
+        `"${o.customerName.replace(/"/g, '""')}"`,
+        `"${o.customerPhone}"`,
+        `"${fullAddr.replace(/"/g, '""')}"`,
+        `"${o.city.replace(/"/g, '""')}"`,
+        o.paymentMethod,
+        o.paymentStatus || (o.paymentMethod === 'COD' ? 'COD_PENDING' : 'UNPAID'),
+        `"${(o.carrier || '').replace(/"/g, '""')}"`,
+        `"${(o.trackingCode || '').replace(/"/g, '""')}"`,
+        o.voucherCode || '',
+        o.totalAmount,
+      ];
+    });
     const csv = '\uFEFF' + [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -297,18 +475,180 @@ export function AdminPage({
       ...prev,
       [ord.id]: ord.adminNote || '',
     }));
+    setCarrierDrafts((prev) => ({
+      ...prev,
+      [ord.id]: ord.carrier || 'Giao Hàng Nhanh (GHN)',
+    }));
+    setTrackingDrafts((prev) => ({
+      ...prev,
+      [ord.id]: ord.trackingCode || '',
+    }));
+    setAfterSalesResponseDrafts((prev) => ({
+      ...prev,
+      [ord.id]: ord.afterSalesRequest?.adminResponse || '',
+    }));
   };
 
-  const handleSaveAdminNote = async (orderId: string) => {
+  const handleResolveOrderAfterSales = async (
+    orderId: string,
+    status: AfterSalesStatus,
+  ) => {
+    setResolvingAfterSalesId(orderId);
+    try {
+      await onResolveAfterSales(
+        orderId,
+        status,
+        afterSalesResponseDrafts[orderId] || '',
+      );
+      setOrderActionNotices((prev) => ({
+        ...prev,
+        [orderId]: `Đã cập nhật yêu cầu Đổi/Trả sang trạng thái: ${AFTER_SALES_STATUS_LABELS[status]}.`,
+      }));
+    } finally {
+      setResolvingAfterSalesId(null);
+    }
+  };
+
+  const handleSaveOrderFulfillment = async (orderId: string) => {
     const note = adminNoteDrafts[orderId];
-    if (note === undefined) return;
+    const carrier = carrierDrafts[orderId];
+    const trackingCode = trackingDrafts[orderId];
     setSavingOrderId(orderId);
     try {
       await onUpdateOrder(orderId, {
-        adminNote: note.trim(),
+        ...(note !== undefined ? { adminNote: note.trim() } : {}),
+        ...(carrier !== undefined ? { carrier: carrier.trim() } : {}),
+        ...(trackingCode !== undefined ? { trackingCode: trackingCode.trim() } : {}),
       });
+      setOrderActionNotices((prev) => ({
+        ...prev,
+        [orderId]: 'Đã lưu thông tin vận đơn & ghi chú xưởng.',
+      }));
     } finally {
       setSavingOrderId(null);
+    }
+  };
+
+  const handleAdminConfirmPayment = async (ord: OrderRecord) => {
+    setConfirmingPayOrderId(ord.id);
+    setOrderActionNotices((prev) => ({ ...prev, [ord.id]: '' }));
+    try {
+      const token = await onGetAdminToken();
+      if (!token) {
+        setOrderActionNotices((prev) => ({
+          ...prev,
+          [ord.id]: 'Không lấy được phiên xác thực Quản trị viên.',
+        }));
+        return;
+      }
+      const resp = await fetch(
+        `/api/payments/${encodeURIComponent(ord.orderCode)}/admin-confirm`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            amount: ord.totalAmount,
+            gateway: 'VietinBank VietQR',
+          }),
+        },
+      );
+      const json = (await resp.json()) as {
+        ok?: boolean;
+        message?: string;
+        payment?: {
+          paidAmount: number;
+          paidAtIso: string;
+          gateway: string;
+          referenceCode: string;
+        };
+      };
+      if (!resp.ok || !json.payment) {
+        setOrderActionNotices((prev) => ({
+          ...prev,
+          [ord.id]: json.message || 'Không thể xác nhận thanh toán.',
+        }));
+        return;
+      }
+      await onConfirmOrderPayment(ord.id, ord.orderCode, {
+        paidAmount: json.payment.paidAmount || ord.totalAmount,
+        paidAtIso: json.payment.paidAtIso,
+        gateway: json.payment.gateway,
+        referenceCode: json.payment.referenceCode,
+      });
+      setOrderActionNotices((prev) => ({
+        ...prev,
+        [ord.id]: `Đã xác nhận nhận đủ ${formatVnd(ord.totalAmount)} cho đơn #${ord.orderCode}.`,
+      }));
+      if (showLedger) void loadSepayLedger();
+    } finally {
+      setConfirmingPayOrderId(null);
+    }
+  };
+
+  const handleCreateGhnWaybill = async (ord: OrderRecord) => {
+    setCreatingGhnOrderId(ord.id);
+    setOrderActionNotices((prev) => ({ ...prev, [ord.id]: '' }));
+    try {
+      const token = await onGetAdminToken();
+      if (!token) {
+        setOrderActionNotices((prev) => ({
+          ...prev,
+          [ord.id]: 'Không lấy được phiên xác thực Quản trị viên.',
+        }));
+        return;
+      }
+      const resp = await fetch('/api/shipping/ghn/create', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          orderCode: ord.orderCode,
+          customerName: ord.customerName,
+          customerPhone: ord.customerPhone,
+          shippingAddress: ord.shippingAddress,
+          toDistrictId: ord.shippingDistrictId || 0,
+          toWardCode: ord.shippingWardCode || '',
+          paymentMethod: ord.paymentMethod,
+          isPaid: ord.paymentStatus === 'PAID',
+          totalAmount: ord.totalAmount,
+          note: ord.note,
+          items: ord.items,
+        }),
+      });
+      const json = (await resp.json()) as {
+        ok?: boolean;
+        message?: string;
+        trackingCode?: string;
+        expectedDeliveryTime?: string;
+      };
+      if (!resp.ok || !json.trackingCode) {
+        setOrderActionNotices((prev) => ({
+          ...prev,
+          [ord.id]:
+            json.message ||
+            'Không thể đẩy đơn sang GHN. Bạn vẫn có thể nhập mã vận đơn thủ công bên dưới.',
+        }));
+        return;
+      }
+      const carrierName = 'Giao Hàng Nhanh (GHN)';
+      await onAttachGhnShipment(ord.id, ord.orderCode, {
+        trackingCode: json.trackingCode,
+        carrier: carrierName,
+        expectedDeliveryIso: json.expectedDeliveryTime || undefined,
+      });
+      setCarrierDrafts((prev) => ({ ...prev, [ord.id]: carrierName }));
+      setTrackingDrafts((prev) => ({ ...prev, [ord.id]: json.trackingCode! }));
+      setOrderActionNotices((prev) => ({
+        ...prev,
+        [ord.id]: `Đã tạo vận đơn GHN thật thành công: ${json.trackingCode}`,
+      }));
+    } finally {
+      setCreatingGhnOrderId(null);
     }
   };
 
@@ -504,6 +844,273 @@ export function AdminPage({
           {/* TAB 2: ORDERS & FULFILLMENT */}
           {activeTab === 'orders' && (
             <div className="space-y-4">
+              {/* Integration readiness + SePay Ledger toggle */}
+              <div className="p-4 bg-white border border-[#DCDCD6] flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="flex flex-wrap items-center gap-4">
+                  <span className="text-[#5A5A54]">
+                    SePay Webhook:{' '}
+                    <strong
+                      className={
+                        integrationStatus.sepayConfigured ? 'text-emerald-700' : 'text-[#141413]'
+                      }
+                    >
+                      {integrationStatus.sepayConfigured
+                        ? 'Đã kết nối API Key'
+                        : 'Chờ SEPAY_WEBHOOK_API_KEY'}
+                    </strong>
+                  </span>
+                  <span className="text-[#DCDCD6]">|</span>
+                  <span className="text-[#5A5A54]">
+                    Giao Hàng Nhanh (GHN):{' '}
+                    <strong
+                      className={
+                        integrationStatus.ghnConfigured ? 'text-emerald-700' : 'text-[#141413]'
+                      }
+                    >
+                      {integrationStatus.ghnConfigured
+                        ? `Đã kết nối (${integrationStatus.ghnEnv})`
+                        : 'Chờ GHN_TOKEN & GHN_SHOP_ID'}
+                    </strong>
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowSetupGuide((v) => !v)}
+                    className={`h-9 px-3.5 border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      showSetupGuide
+                        ? 'bg-[#1B43D6] text-white border-[#1B43D6]'
+                        : 'bg-white text-[#1B43D6] border-[#1B43D6]/50 hover:bg-[#1B43D6] hover:text-white'
+                    }`}
+                  >
+                    <span>{showSetupGuide ? 'Ẩn hướng dẫn nhập Secrets' : 'Mở thông số cần nhập'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowLedger((v) => !v)}
+                    className={`h-9 px-3.5 border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      showLedger
+                        ? 'bg-[#141413] text-white border-[#141413]'
+                        : 'bg-white text-[#141413] border-[#141413] hover:bg-[#141413] hover:text-white'
+                    }`}
+                  >
+                    <Landmark className="w-3.5 h-3.5" />
+                    <span>{showLedger ? 'Ẩn sổ đối soát SePay' : 'Sổ đối soát tiền vào SePay'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {showSetupGuide && (
+                <div className="bg-white border border-[#1B43D6] p-5 space-y-4 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#ECECE7] pb-3">
+                    <div>
+                      <h3 className="text-sm font-semibold text-[#141413]">
+                        Danh sách thông số cần nhập trong mục Secrets của AI Studio
+                      </h3>
+                      <p className="text-[#5A5A54] mt-0.5">
+                        Vì bảo mật, các khóa bí mật được lưu tại bảng <strong>Secrets (Cài đặt dự án)</strong> trên AI Studio chứ không nhập trực tiếp trên trình duyệt.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={checkingConfig}
+                      onClick={() => void fetchIntegrationStatus()}
+                      className="h-8 px-3 border border-[#141413] hover:bg-[#141413] hover:text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-3 h-3 ${checkingConfig ? 'animate-spin' : ''}`} />
+                      <span>Kiểm tra lại kết nối</span>
+                    </button>
+                  </div>
+
+                  <div className="p-3.5 bg-[#F4F4F1] border border-[#DCDCD6] space-y-2">
+                    <p className="font-semibold text-[#141413]">
+                      1. Đường dẫn Webhook dán vào SePay (My.SePay.vn → Tích hợp → Webhook):
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <code className="px-2.5 py-1.5 bg-white border border-[#DCDCD6] font-mono-tabular text-[#1B43D6] break-all">
+                        {(integrationStatus.appUrl ||
+                          (typeof window !== 'undefined' ? window.location.origin : '')) +
+                          '/api/webhooks/sepay'}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          copyConfigText(
+                            'webhook',
+                            (integrationStatus.appUrl ||
+                              (typeof window !== 'undefined' ? window.location.origin : '')) +
+                              '/api/webhooks/sepay',
+                          )
+                        }
+                        className="h-8 px-3 bg-white border border-[#DCDCD6] hover:border-[#141413] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Copy className="w-3 h-3" />
+                        <span>{copiedKey === 'webhook' ? 'Đã chép' : 'Chép URL Webhook'}</span>
+                      </button>
+                    </div>
+                    <p className="text-[#5A5A54]">
+                      Kiểu xác thực trên SePay chọn: <strong>API Key</strong> (Header <code className="font-mono-tabular">Authorization: Apikey ...</code>), sự kiện nhận: <strong>Tiền vào</strong>.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {[
+                      {
+                        key: 'SEPAY_WEBHOOK_API_KEY',
+                        required: true,
+                        ok: integrationStatus.sepayConfigured,
+                        title: 'Khóa API Webhook SePay',
+                        desc: 'Lấy trong My.SePay.vn khi tạo Webhook (chuỗi API Key bí mật bạn tự đặt hoặc hệ thống SePay cấp).',
+                      },
+                      {
+                        key: 'GHN_TOKEN',
+                        required: true,
+                        ok: integrationStatus.ghnConfigured,
+                        title: 'Token API Giao Hàng Nhanh (GHN)',
+                        desc: 'Lấy tại khachhang.ghn.vn → Quản lý cửa hàng → Thông tin chủ shop → API Token.',
+                      },
+                      {
+                        key: 'GHN_SHOP_ID',
+                        required: true,
+                        ok: integrationStatus.ghnConfigured,
+                        title: 'Mã cửa hàng GHN (ShopID)',
+                        desc: 'Dãy số ShopID (VD: 4859123) hiển thị cạnh tên shop trên khachhang.ghn.vn.',
+                      },
+                      {
+                        key: 'GHN_FROM_DISTRICT_ID',
+                        required: false,
+                        ok: true,
+                        title: `Mã Quận/Huyện kho gửi (Mặc định: ${integrationStatus.fromDistrictId})`,
+                        desc: 'Mã quận/huyện xưởng lấy hàng theo chuẩn GHN (1463 = TP. Thủ Đức).',
+                      },
+                      {
+                        key: 'GHN_FROM_WARD_CODE',
+                        required: false,
+                        ok: true,
+                        title: `Mã Phường/Xã kho gửi (Mặc định: ${integrationStatus.fromWardCode})`,
+                        desc: 'Mã phường/xã xưởng lấy hàng theo chuẩn GHN (21806 = P. Thảo Điền).',
+                      },
+                      {
+                        key: 'GHN_ENV',
+                        required: false,
+                        ok: true,
+                        title: `Môi trường GHN (Hiện tại: ${integrationStatus.ghnEnv})`,
+                        desc: 'Nhập "production" khi chạy thật hoặc "sandbox" nếu dùng tài khoản thử dev-online-gateway.ghn.vn.',
+                      },
+                    ].map((item) => (
+                      <div
+                        key={item.key}
+                        className="p-3.5 bg-[#F9F9F7] border border-[#DCDCD6] flex flex-col justify-between gap-2"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <code className="font-mono-tabular font-semibold text-[#141413]">
+                              {item.key}
+                            </code>
+                            <span
+                              className={`text-[11px] font-medium ${
+                                item.ok
+                                  ? 'text-emerald-700'
+                                  : item.required
+                                    ? 'text-amber-700'
+                                    : 'text-[#5A5A54]'
+                              }`}
+                            >
+                              {item.ok
+                                ? item.required
+                                  ? 'Đã thiết lập'
+                                  : 'Đang dùng mặc định / đã cài'
+                                : 'Chưa nhập'}
+                            </span>
+                          </div>
+                          <p className="font-medium text-[#141413]">{item.title}</p>
+                          <p className="text-[#5A5A54] leading-relaxed">{item.desc}</p>
+                        </div>
+                        <div>
+                          <button
+                            type="button"
+                            onClick={() => copyConfigText(item.key, item.key)}
+                            className="px-2.5 py-1 bg-white border border-[#DCDCD6] hover:border-[#141413] inline-flex items-center gap-1 cursor-pointer text-[11px]"
+                          >
+                            <Copy className="w-3 h-3" />
+                            <span>
+                              {copiedKey === item.key ? 'Đã chép tên biến' : 'Chép tên biến'}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {showLedger && (
+                <div className="bg-white border border-[#141413] p-5 space-y-3 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-semibold text-[#141413]">
+                        Nhật ký tiền vào đã xác thực (SePay Webhook &amp; Đối soát)
+                      </h3>
+                      <p className="text-[#5A5A54]">
+                        URL Webhook cấu hình trên SePay: <code className="font-mono-tabular">/api/webhooks/sepay</code>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={loadingLedger}
+                      onClick={() => void loadSepayLedger()}
+                      className="h-8 px-3 border border-[#DCDCD6] hover:border-[#141413] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-3 h-3 ${loadingLedger ? 'animate-spin' : ''}`} />
+                      <span>Làm mới</span>
+                    </button>
+                  </div>
+
+                  {ledgerTransactions.length === 0 ? (
+                    <p className="py-4 text-center text-[#5A5A54]">
+                      Chưa ghi nhận giao dịch chuyển khoản nào trên máy chủ.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-[#ECECE7] max-h-60 overflow-y-auto">
+                      {ledgerTransactions.map((tx) => (
+                        <div
+                          key={`${tx.orderCode}-${tx.sepayTransactionId}`}
+                          className="py-2.5 flex flex-wrap items-center justify-between gap-3"
+                        >
+                          <div>
+                            <span className="font-mono-tabular font-semibold text-[#141413]">
+                              #{tx.orderCode}
+                            </span>
+                            <span className="mx-2 text-[#8A8A82]">·</span>
+                            <span className="text-[#5A5A54]">{tx.gateway}</span>
+                            <span className="mx-2 text-[#8A8A82]">·</span>
+                            <span className="font-mono-tabular text-[#1B43D6]">
+                              {tx.referenceCode || tx.sepayTransactionId}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-3 font-mono-tabular">
+                            <span className="text-[#5A5A54]">
+                              {tx.source === 'sepay_webhook'
+                                ? 'SePay Webhook'
+                                : tx.source === 'sepay_api'
+                                  ? 'SePay API'
+                                  : 'Admin xác nhận'}
+                            </span>
+                            <span className="text-[#5A5A54]">
+                              {formatDateTime(tx.paidAtIso)}
+                            </span>
+                            <strong className="text-emerald-700">
+                              +{formatVnd(tx.paidAmount)}
+                            </strong>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="relative w-full sm:w-80">
                   <Search className="w-4 h-4 text-[#6B6B64] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -511,7 +1118,7 @@ export function AdminPage({
                     type="search"
                     value={orderSearch}
                     onChange={(e) => setOrderSearch(e.target.value)}
-                    placeholder="Tìm mã đơn, tên khách, SĐT..."
+                    placeholder="Tìm mã đơn, tên khách, SĐT, mã vận đơn..."
                     className="w-full h-10 pl-9 pr-3 bg-white border border-[#DCDCD6] text-xs focus:outline-none focus:border-[#141413]"
                   />
                 </div>
@@ -519,11 +1126,14 @@ export function AdminPage({
                   <select
                     value={orderStatusFilter}
                     onChange={(e) =>
-                      setOrderStatusFilter(e.target.value as 'ALL' | OrderStatus)
+                      setOrderStatusFilter(
+                        e.target.value as 'ALL' | 'AFTER_SALES' | OrderStatus,
+                      )
                     }
                     className="h-10 px-3 bg-white border border-[#DCDCD6] text-xs font-medium cursor-pointer"
                   >
                     <option value="ALL">Tất cả trạng thái</option>
+                    <option value="AFTER_SALES">Có yêu cầu Đổi / Trả</option>
                     <option value="CONFIRMED">Đã xác nhận</option>
                     <option value="PREPARING">Đang chuẩn bị</option>
                     <option value="SHIPPING">Đang giao hàng</option>
@@ -550,6 +1160,20 @@ export function AdminPage({
                   {filteredOrders.map((ord) => {
                     const expanded = expandedOrderId === ord.id;
                     const noteDraft = adminNoteDrafts[ord.id] ?? (ord.adminNote || '');
+                    const carrierDraft =
+                      carrierDrafts[ord.id] ?? (ord.carrier || 'Giao Hàng Nhanh (GHN)');
+                    const trackingDraft = trackingDrafts[ord.id] ?? (ord.trackingCode || '');
+                    const isPaid = ord.paymentStatus === 'PAID';
+                    const isRefunded = ord.paymentStatus === 'REFUNDED';
+                    const fullAddr = [
+                      ord.shippingAddress,
+                      ord.shippingWardName,
+                      ord.shippingDistrictName,
+                      ord.city,
+                    ]
+                      .filter(Boolean)
+                      .join(', ');
+
                     return (
                       <div key={ord.id} className="p-5 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -563,11 +1187,51 @@ export function AdminPage({
                                 {formatShortDate(ord.createdAtIso)}
                               </span>
                               <span className="text-[#8A8A82]">·</span>
-                              <span className="text-[#5A5A54]">{ord.paymentMethod}</span>
+                              <span className="text-[#5A5A54]">
+                                {ord.paymentMethod === 'BANK_TRANSFER' ? 'VietinBank VietQR' : 'COD'}
+                              </span>
+                              <span className="text-[#8A8A82]">·</span>
+                              {isRefunded ? (
+                                <span className="text-[#1B43D6] font-semibold inline-flex items-center gap-1">
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                  <span>Đã hoàn tiền</span>
+                                </span>
+                              ) : isPaid ? (
+                                <span className="text-emerald-700 font-semibold inline-flex items-center gap-1">
+                                  <ShieldCheck className="w-3.5 h-3.5" />
+                                  <span>Đã nhận tiền thật</span>
+                                </span>
+                              ) : ord.paymentMethod === 'BANK_TRANSFER' ? (
+                                <span className="text-amber-700 font-medium">Chờ nhận tiền</span>
+                              ) : (
+                                <span className="text-[#5A5A54]">Thu hộ khi giao</span>
+                              )}
+                              {ord.trackingCode && (
+                                <>
+                                  <span className="text-[#8A8A82]">·</span>
+                                  <span className="font-mono-tabular text-[#1B43D6] font-medium">
+                                    Vận đơn: {ord.trackingCode}
+                                  </span>
+                                </>
+                              )}
                               {ord.vatInfo && (
                                 <>
                                   <span className="text-[#8A8A82]">·</span>
                                   <span className="text-[#1B43D6] font-medium">Yêu cầu VAT</span>
+                                </>
+                              )}
+                              {ord.afterSalesRequest && (
+                                <>
+                                  <span className="text-[#8A8A82]">·</span>
+                                  <span className="text-amber-800 font-semibold inline-flex items-center gap-1">
+                                    <RotateCcw className="w-3 h-3" />
+                                    <span>
+                                      {ord.afterSalesRequest.type === 'EXCHANGE'
+                                        ? 'Đổi hàng'
+                                        : 'Trả hàng hoàn tiền'}{' '}
+                                      ({AFTER_SALES_STATUS_LABELS[ord.afterSalesRequest.status]})
+                                    </span>
+                                  </span>
                                 </>
                               )}
                             </div>
@@ -577,12 +1241,46 @@ export function AdminPage({
                                 {ord.customerPhone}
                               </span>
                             </p>
+                            <p className="text-xs text-[#5A5A54]">{fullAddr}</p>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-2.5">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span className="font-mono-tabular text-base font-semibold text-[#141413] mr-1">
                               {formatVnd(ord.totalAmount)}
                             </span>
+                            {ord.paymentMethod === 'BANK_TRANSFER' &&
+                              !isPaid &&
+                              !isRefunded &&
+                              ord.status !== 'CANCELLED' && (
+                              <button
+                                type="button"
+                                disabled={confirmingPayOrderId === ord.id}
+                                onClick={() => void handleAdminConfirmPayment(ord)}
+                                className="h-9 px-3 bg-emerald-700 text-white text-xs font-medium hover:bg-emerald-800 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                              >
+                                <ShieldCheck className="w-3.5 h-3.5" />
+                                <span>
+                                  {confirmingPayOrderId === ord.id
+                                    ? 'Đang xác nhận...'
+                                    : 'Xác nhận đã nhận tiền'}
+                                </span>
+                              </button>
+                            )}
+                            {!ord.trackingCode && ord.status !== 'CANCELLED' && (
+                              <button
+                                type="button"
+                                disabled={creatingGhnOrderId === ord.id}
+                                onClick={() => void handleCreateGhnWaybill(ord)}
+                                className="h-9 px-3 bg-[#1B43D6] text-white text-xs font-medium hover:bg-[#141413] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                              >
+                                <Send className="w-3.5 h-3.5" />
+                                <span>
+                                  {creatingGhnOrderId === ord.id
+                                    ? 'Đang đẩy GHN...'
+                                    : 'Tạo vận đơn GHN'}
+                                </span>
+                              </button>
+                            )}
                             <select
                               value={ord.status}
                               onChange={(e) =>
@@ -601,11 +1299,11 @@ export function AdminPage({
                             <button
                               type="button"
                               onClick={() => setPrintOrder(ord)}
-                              title="In hóa đơn"
+                              title="In hóa đơn & phiếu giao hàng"
                               className="h-9 px-3 border border-[#DCDCD6] text-xs font-medium hover:border-[#141413] inline-flex items-center gap-1.5 cursor-pointer"
                             >
                               <Printer className="w-3.5 h-3.5" />
-                              <span>In hóa đơn</span>
+                              <span>In phiếu</span>
                             </button>
                             <button
                               type="button"
@@ -616,6 +1314,12 @@ export function AdminPage({
                             </button>
                           </div>
                         </div>
+
+                        {orderActionNotices[ord.id] && (
+                          <div className="p-2.5 bg-[#F4F4F1] border border-[#1B43D6]/40 text-xs text-[#1B43D6]">
+                            {orderActionNotices[ord.id]}
+                          </div>
+                        )}
 
                         {expanded && (
                           <div className="pt-3 border-t border-[#ECECE7] space-y-4 text-xs bg-[#F9F9F7] p-4">
@@ -643,9 +1347,74 @@ export function AdminPage({
                               ))}
                             </div>
 
+                            {/* Payment + Delivery Metadata */}
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                              <div className="p-3 bg-white border border-[#DCDCD6] space-y-1">
+                                <p className="font-semibold text-[#141413]">
+                                  Thông tin thanh toán &amp; Đối soát
+                                </p>
+                                <p>
+                                  Phương thức:{' '}
+                                  {ord.paymentMethod === 'BANK_TRANSFER'
+                                    ? 'Chuyển khoản VietinBank VietQR'
+                                    : 'Thu hộ COD'}
+                                </p>
+                                <p>
+                                  Trạng thái:{' '}
+                                  <strong
+                                    className={
+                                      isRefunded
+                                        ? 'text-[#1B43D6]'
+                                        : isPaid
+                                          ? 'text-emerald-700'
+                                          : 'text-[#141413]'
+                                    }
+                                  >
+                                    {isRefunded
+                                      ? `Đã hoàn tiền (${formatVnd(ord.paidAmount || ord.totalAmount)})`
+                                      : isPaid
+                                        ? `Đã nhận ${formatVnd(ord.paidAmount || ord.totalAmount)}`
+                                        : ord.paymentMethod === 'BANK_TRANSFER'
+                                          ? 'Chờ tiền vào'
+                                          : `Thu hộ khi giao: ${formatVnd(ord.totalAmount)}`}
+                                  </strong>
+                                </p>
+                                {ord.paymentReferenceCode && (
+                                  <p className="font-mono-tabular text-[#5A5A54]">
+                                    Mã tham chiếu: {ord.paymentReferenceCode} (
+                                    {ord.paymentGateway || 'VietinBank'})
+                                  </p>
+                                )}
+                              </div>
+
+                              <div className="p-3 bg-white border border-[#DCDCD6] space-y-1">
+                                <p className="font-semibold text-[#141413]">
+                                  Địa chỉ giao hàng &amp; GHN
+                                </p>
+                                <p>{fullAddr}</p>
+                                {ord.shippingDistrictId ? (
+                                  <p className="font-mono-tabular text-[#5A5A54]">
+                                    Mã GHN: Tỉnh {ord.shippingProvinceId || '-'} · Huyện{' '}
+                                    {ord.shippingDistrictId} · Xã {ord.shippingWardCode || '-'}
+                                  </p>
+                                ) : (
+                                  <p className="text-[#5A5A54]">
+                                    Chưa gắn mã Quận/Xã GHN (có thể nhập vận đơn thủ công bên dưới)
+                                  </p>
+                                )}
+                                {ord.expectedDeliveryIso && (
+                                  <p className="font-mono-tabular text-[#1B43D6]">
+                                    Dự kiến giao: {formatDateTime(ord.expectedDeliveryIso)}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+
                             {ord.vatInfo && (
                               <div className="p-3 bg-white border border-[#DCDCD6] space-y-1">
-                                <p className="font-semibold text-[#141413]">Thông tin xuất hóa đơn VAT</p>
+                                <p className="font-semibold text-[#141413]">
+                                  Thông tin xuất hóa đơn VAT
+                                </p>
                                 <p>Công ty: {ord.vatInfo.companyName}</p>
                                 <p className="font-mono-tabular">
                                   MST: {ord.vatInfo.taxId} · Email nhận HĐ: {ord.vatInfo.email}
@@ -659,12 +1428,145 @@ export function AdminPage({
                               </p>
                             )}
 
-                            {/* Internal Admin Note */}
-                            <div className="pt-3 border-t border-[#E5E5DF]">
-                              <label className="block text-[11px] text-[#5A5A54] mb-1">
-                                Ghi chú nội bộ xưởng
-                              </label>
-                              <div className="flex gap-2">
+                            {ord.afterSalesRequest && (
+                              <div className="p-4 bg-white border border-amber-400 space-y-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <p className="font-semibold text-[#141413] inline-flex items-center gap-1.5">
+                                    <RotateCcw className="w-4 h-4 text-[#1B43D6]" />
+                                    <span>
+                                      {ord.afterSalesRequest.type === 'EXCHANGE'
+                                        ? 'Yêu cầu Đổi hàng từ khách'
+                                        : 'Yêu cầu Trả hàng & Hoàn tiền từ khách'}
+                                    </span>
+                                  </p>
+                                  <span className="font-mono-tabular text-[11px] text-[#5A5A54]">
+                                    Gửi lúc {formatDateTime(ord.afterSalesRequest.requestedAtIso)} ·{' '}
+                                    <strong className="text-[#1B43D6]">
+                                      {AFTER_SALES_STATUS_LABELS[ord.afterSalesRequest.status]}
+                                    </strong>
+                                  </span>
+                                </div>
+                                <div className="space-y-1 text-[#3A3A35]">
+                                  <p>
+                                    <strong>Lý do:</strong> {ord.afterSalesRequest.reason}
+                                  </p>
+                                  {ord.afterSalesRequest.exchangeChoice && (
+                                    <p>
+                                      <strong>Sản phẩm / Phiên bản muốn đổi:</strong>{' '}
+                                      {ord.afterSalesRequest.exchangeChoice}
+                                    </p>
+                                  )}
+                                  {ord.afterSalesRequest.refundBankInfo && (
+                                    <p className="font-mono-tabular">
+                                      <strong>Tài khoản nhận hoàn tiền:</strong>{' '}
+                                      {ord.afterSalesRequest.refundBankInfo}
+                                    </p>
+                                  )}
+                                </div>
+                                <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end pt-2 border-t border-[#ECECE7]">
+                                  <div className="md:col-span-6">
+                                    <label className="block text-[11px] text-[#5A5A54] mb-1">
+                                      Phản hồi gửi khách hàng
+                                    </label>
+                                    <input
+                                      type="text"
+                                      maxLength={300}
+                                      value={
+                                        afterSalesResponseDrafts[ord.id] ??
+                                        (ord.afterSalesRequest.adminResponse || '')
+                                      }
+                                      onChange={(e) =>
+                                        setAfterSalesResponseDrafts((prev) => ({
+                                          ...prev,
+                                          [ord.id]: e.target.value,
+                                        }))
+                                      }
+                                      placeholder="VD: Đã duyệt đổi sang màu Tro Bếp / Đã chuyển khoản hoàn tiền..."
+                                      className="w-full h-9 px-2.5 bg-[#F9F9F7] border border-[#DCDCD6] text-xs"
+                                    />
+                                  </div>
+                                  <div className="md:col-span-6 flex flex-wrap gap-2">
+                                    <button
+                                      type="button"
+                                      disabled={resolvingAfterSalesId === ord.id}
+                                      onClick={() =>
+                                        void handleResolveOrderAfterSales(ord.id, 'APPROVED')
+                                      }
+                                      className="h-9 px-3 border border-[#1B43D6] text-[#1B43D6] hover:bg-[#1B43D6] hover:text-white text-xs font-medium cursor-pointer disabled:opacity-50"
+                                    >
+                                      Chấp nhận
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={resolvingAfterSalesId === ord.id}
+                                      onClick={() =>
+                                        void handleResolveOrderAfterSales(ord.id, 'COMPLETED')
+                                      }
+                                      className="h-9 px-3 bg-emerald-700 text-white hover:bg-emerald-800 text-xs font-medium cursor-pointer disabled:opacity-50"
+                                    >
+                                      {ord.afterSalesRequest.type === 'RETURN_REFUND' && isPaid
+                                        ? 'Hoàn tất & Đánh dấu Đã hoàn tiền'
+                                        : 'Đánh dấu Hoàn tất'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={resolvingAfterSalesId === ord.id}
+                                      onClick={() =>
+                                        void handleResolveOrderAfterSales(ord.id, 'REJECTED')
+                                      }
+                                      className="h-9 px-3 border border-red-700 text-red-700 hover:bg-red-700 hover:text-white text-xs font-medium cursor-pointer disabled:opacity-50"
+                                    >
+                                      Từ chối
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+
+                            {/* GHN / Manual Shipping & Internal Note Controls */}
+                            <div className="pt-3 border-t border-[#E5E5DF] grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                              <div className="md:col-span-3">
+                                <label className="block text-[11px] text-[#5A5A54] mb-1">
+                                  Đơn vị vận chuyển
+                                </label>
+                                <div className="relative">
+                                  <Truck className="w-3.5 h-3.5 text-[#6B6B64] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                                  <input
+                                    type="text"
+                                    value={carrierDraft}
+                                    onChange={(e) =>
+                                      setCarrierDrafts((prev) => ({
+                                        ...prev,
+                                        [ord.id]: e.target.value,
+                                      }))
+                                    }
+                                    className="w-full h-9 pl-8 pr-2.5 bg-white border border-[#DCDCD6] text-xs"
+                                  />
+                                </div>
+                              </div>
+
+                              <div className="md:col-span-3">
+                                <label className="block text-[11px] text-[#5A5A54] mb-1">
+                                  Mã vận đơn
+                                </label>
+                                <input
+                                  type="text"
+                                  value={trackingDraft}
+                                  onChange={(e) =>
+                                    setTrackingDrafts((prev) => ({
+                                      ...prev,
+                                      [ord.id]: e.target.value.toUpperCase(),
+                                    }))
+                                  }
+                                  placeholder="VD: GHN8472..."
+                                  className="w-full h-9 px-2.5 bg-white border border-[#DCDCD6] text-xs font-mono-tabular"
+                                />
+                              </div>
+
+                              <div className="md:col-span-4">
+                                <label className="block text-[11px] text-[#5A5A54] mb-1">
+                                  Ghi chú nội bộ xưởng
+                                </label>
                                 <input
                                   type="text"
                                   value={noteDraft}
@@ -674,16 +1576,19 @@ export function AdminPage({
                                       [ord.id]: e.target.value,
                                     }))
                                   }
-                                  placeholder="Ghi chú xử lý đơn hàng..."
-                                  className="flex-1 h-9 px-2.5 bg-white border border-[#DCDCD6] text-xs"
+                                  placeholder="Ghi chú đóng gói / xử lý đơn..."
+                                  className="w-full h-9 px-2.5 bg-white border border-[#DCDCD6] text-xs"
                                 />
+                              </div>
+
+                              <div className="md:col-span-2">
                                 <button
                                   type="button"
                                   disabled={savingOrderId === ord.id}
-                                  onClick={() => void handleSaveAdminNote(ord.id)}
-                                  className="h-9 px-3 bg-[#1B43D6] text-white text-xs font-medium hover:bg-[#141413] cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                                  onClick={() => void handleSaveOrderFulfillment(ord.id)}
+                                  className="w-full h-9 px-3 bg-[#141413] text-white text-xs font-medium hover:bg-[#1B43D6] cursor-pointer disabled:opacity-50 whitespace-nowrap"
                                 >
-                                  {savingOrderId === ord.id ? 'Lưu...' : 'Lưu ghi chú'}
+                                  {savingOrderId === ord.id ? 'Lưu...' : 'Lưu vận đơn'}
                                 </button>
                               </div>
                             </div>
@@ -1354,7 +2259,7 @@ export function AdminPage({
                 </p>
               </div>
               <div className="text-right text-xs">
-                <p className="font-semibold text-[#141413]">HÓA ĐƠN ĐƠN HÀNG</p>
+                <p className="font-semibold text-[#141413]">PHIẾU XUẤT KHO &amp; GIAO HÀNG</p>
                 <p className="font-mono-tabular text-[#1B43D6]">#{printOrder.orderCode}</p>
                 <p className="font-mono-tabular text-[#5A5A54]">
                   {formatDateTime(printOrder.createdAtIso)}
@@ -1364,15 +2269,46 @@ export function AdminPage({
 
             <div className="grid grid-cols-2 gap-4 border-y border-[#DCDCD6] py-4 text-xs">
               <div className="space-y-1">
-                <p className="font-semibold text-[#5A5A54]">KHÁCH HÀNG</p>
+                <p className="font-semibold text-[#5A5A54]">NGƯỜI NHẬN &amp; ĐỊA CHỈ GIAO</p>
                 <p className="font-semibold text-[#141413]">{printOrder.customerName}</p>
                 <p className="font-mono-tabular">{printOrder.customerPhone}</p>
+                <p className="text-[#3A3A35]">
+                  {[
+                    printOrder.shippingAddress,
+                    printOrder.shippingWardName,
+                    printOrder.shippingDistrictName,
+                    printOrder.city,
+                  ]
+                    .filter(Boolean)
+                    .join(', ')}
+                </p>
               </div>
               <div className="space-y-1">
-                <p className="font-semibold text-[#5A5A54]">THANH TOÁN</p>
-                <p>Phương thức: {printOrder.paymentMethod}</p>
+                <p className="font-semibold text-[#5A5A54]">VẬN CHUYỂN &amp; THANH TOÁN</p>
                 <p>
-                  Trạng thái:{' '}
+                  Thanh toán:{' '}
+                  {printOrder.paymentMethod === 'BANK_TRANSFER' ? 'VietinBank VietQR' : 'COD'} ·{' '}
+                  <strong>
+                    {printOrder.paymentStatus === 'REFUNDED'
+                      ? 'Đã hoàn tiền'
+                      : printOrder.paymentStatus === 'PAID'
+                        ? 'Đã nhận tiền thật'
+                        : printOrder.paymentMethod === 'BANK_TRANSFER'
+                          ? 'Chờ chuyển khoản'
+                          : `Thu hộ ${formatVnd(printOrder.totalAmount)}`}
+                  </strong>
+                </p>
+                <p>
+                  Đơn vị vận chuyển:{' '}
+                  <strong>{printOrder.carrier || 'Xưởng điều phối'}</strong>
+                </p>
+                {printOrder.trackingCode && (
+                  <p className="font-mono-tabular text-[#1B43D6]">
+                    Mã vận đơn: <strong>{printOrder.trackingCode}</strong>
+                  </p>
+                )}
+                <p>
+                  Tiến độ:{' '}
                   <strong className="font-medium text-[#141413]">
                     {STATUS_LABELS[printOrder.status]}
                   </strong>

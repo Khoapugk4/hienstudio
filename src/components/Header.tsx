@@ -169,7 +169,7 @@ export function Header({
             }}
             className="text-left py-2"
           >
-            {isSignedIn ? 'Tài khoản & Yêu thích' : 'Đăng nhập Google'}
+            {isSignedIn ? 'Tài khoản & Yêu thích' : 'Đăng nhập / Tạo tài khoản'}
           </button>
         </div>
       )}

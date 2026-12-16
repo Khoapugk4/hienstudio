@@ -1,11 +1,26 @@
-import { CheckCircle2, Copy, CreditCard, Landmark, Truck, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import {
+  CheckCircle2,
+  Copy,
+  Landmark,
+  Loader2,
+  RefreshCw,
+  ShieldCheck,
+  Truck,
+  X,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   evaluateVoucher,
   FREE_SHIPPING_THRESHOLD,
+  formatDateTime,
   formatVnd,
   generateOrderCode,
 } from '../lib/format';
+import {
+  buildVietQrPayload,
+  createQrMatrix,
+  USER_RECEIVING_INFO,
+} from '../lib/vietqr';
 import type {
   CartEntry,
   OrderLineItem,
@@ -17,6 +32,28 @@ import type {
   VoucherRecord,
 } from '../types/store';
 
+interface GhnProvince {
+  ProvinceID: number;
+  ProvinceName: string;
+}
+
+interface GhnDistrict {
+  DistrictID: number;
+  DistrictName: string;
+}
+
+interface GhnWard {
+  WardCode: string;
+  WardName: string;
+}
+
+export interface VerifiedPaymentPayload {
+  paidAmount: number;
+  paidAtIso: string;
+  gateway: string;
+  referenceCode: string;
+}
+
 interface CheckoutModalProps {
   open: boolean;
   products: Product[];
@@ -26,6 +63,7 @@ interface CheckoutModalProps {
   shippingZone: 'urban' | 'province';
   profile: UserProfileData | null;
   isSignedIn: boolean;
+  isEmailVerified: boolean;
   onClose: () => void;
   onPlaceOrder: (payload: {
     orderCode: string;
@@ -33,6 +71,11 @@ interface CheckoutModalProps {
     customerPhone: string;
     shippingAddress: string;
     city: string;
+    shippingProvinceId?: number;
+    shippingDistrictId?: number;
+    shippingWardCode?: string;
+    shippingDistrictName?: string;
+    shippingWardName?: string;
     note: string;
     paymentMethod: PaymentMethod;
     voucherCode: string;
@@ -44,55 +87,70 @@ interface CheckoutModalProps {
     items: OrderLineItem[];
     saveAsDefault: boolean;
   }) => Promise<OrderRecord>;
+  onPaymentConfirmed: (
+    orderId: string,
+    orderCode: string,
+    payment: VerifiedPaymentPayload,
+  ) => Promise<void>;
   onSignIn: () => void;
+  onOpenVerifyAccount: () => void;
   onViewOrders: () => void;
 }
 
-function DeterministicQrSvg({ seed }: { seed: string }) {
-  const size = 21;
-  const cells = useMemo(() => {
-    let h = 2166136261;
-    for (let i = 0; i < seed.length; i++) {
-      h ^= seed.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    const grid: boolean[][] = [];
-    for (let r = 0; r < size; r++) {
-      const row: boolean[] = [];
-      for (let c = 0; c < size; c++) {
-        const isFinder =
-          (r < 7 && c < 7) || (r < 7 && c >= size - 7) || (r >= size - 7 && c < 7);
-        if (isFinder) {
-          const lr = r >= size - 7 ? r - (size - 7) : r;
-          const lc = c >= size - 7 ? c - (size - 7) : c;
-          const border = lr === 0 || lr === 6 || lc === 0 || lc === 6;
-          const core = lr >= 2 && lr <= 4 && lc >= 2 && lc <= 4;
-          row.push(border || core);
-        } else if (r === 7 || c === 7) {
-          row.push(false);
-        } else {
-          h ^= (r * 31 + c * 17) & 0xff;
-          h = Math.imul(h, 16777619);
-          row.push((h >>> 24) % 2 === 0);
-        }
-      }
-      grid.push(row);
-    }
-    return grid;
-  }, [seed]);
+function BankVietQrWidget({
+  amount,
+  purpose,
+}: {
+  amount: number;
+  purpose: string;
+}) {
+  const { payload, matrix } = useMemo(() => {
+    const built = buildVietQrPayload(amount, purpose);
+    return {
+      payload: built,
+      matrix: createQrMatrix(built),
+    };
+  }, [amount, purpose]);
+
+  const quietZone = 2;
+  const viewBoxSize = matrix.size + quietZone * 2;
 
   return (
-    <svg
-      viewBox={`0 0 ${size} ${size}`}
-      className="w-28 h-28 bg-white p-1.5 border border-[#DCDCD6] shrink-0"
-      aria-label="Mã QR thanh toán VietQR"
-    >
-      {cells.map((row, r) =>
-        row.map((on, c) =>
-          on ? <rect key={`${r}-${c}`} x={c} y={r} width={1} height={1} fill="#141413" /> : null,
-        ),
-      )}
-    </svg>
+    <div className="shrink-0 flex flex-col items-center gap-1.5">
+      <div
+        className="w-36 bg-white border border-[#DCDCD6] p-2 flex flex-col items-center"
+        title={payload}
+      >
+        <span className="text-[10px] font-bold tracking-wider text-[#1B43D6] mb-1">
+          VIETQR · VietinBank
+        </span>
+        <svg
+          viewBox={`0 0 ${viewBoxSize} ${viewBoxSize}`}
+          className="w-28 h-28 bg-white"
+          aria-label={`Mã VietQR VietinBank ${USER_RECEIVING_INFO.accountNumber}`}
+          shapeRendering="crispEdges"
+        >
+          <rect x={0} y={0} width={viewBoxSize} height={viewBoxSize} fill="#FFFFFF" />
+          {matrix.rows.map((row, r) =>
+            row.map((on, c) =>
+              on ? (
+                <rect
+                  key={`${r}-${c}`}
+                  x={c + quietZone}
+                  y={r + quietZone}
+                  width={1}
+                  height={1}
+                  fill="#141413"
+                />
+              ) : null,
+            ),
+          )}
+        </svg>
+        <span className="mt-1 font-mono-tabular text-[10px] text-[#141413] font-semibold">
+          {USER_RECEIVING_INFO.accountNumber}
+        </span>
+      </div>
+    </div>
   );
 }
 
@@ -105,9 +163,12 @@ export function CheckoutModal({
   shippingZone,
   profile,
   isSignedIn,
+  isEmailVerified,
   onClose,
   onPlaceOrder,
+  onPaymentConfirmed,
   onSignIn,
+  onOpenVerifyAccount,
   onViewOrders,
 }: CheckoutModalProps) {
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -115,8 +176,28 @@ export function CheckoutModal({
   const [customerPhone, setCustomerPhone] = useState('');
   const [shippingAddress, setShippingAddress] = useState('');
   const [city, setCity] = useState('');
+  const [districtName, setDistrictName] = useState('');
+  const [wardName, setWardName] = useState('');
   const [note, setNote] = useState('');
   const [saveAsDefault, setSaveAsDefault] = useState(true);
+
+  // GHN Master Data State
+  const [ghnMasterAvailable, setGhnMasterAvailable] = useState(false);
+  const [provinces, setProvinces] = useState<GhnProvince[]>([]);
+  const [districts, setDistricts] = useState<GhnDistrict[]>([]);
+  const [wards, setWards] = useState<GhnWard[]>([]);
+  const [selectedProvinceId, setSelectedProvinceId] = useState<number>(0);
+  const [selectedDistrictId, setSelectedDistrictId] = useState<number>(0);
+  const [selectedWardCode, setSelectedWardCode] = useState<string>('');
+  const [loadingDistricts, setLoadingDistricts] = useState(false);
+  const [loadingWards, setLoadingWards] = useState(false);
+
+  // Live GHN Fee State
+  const [liveShippingFee, setLiveShippingFee] = useState<number | null>(null);
+  const [feeSource, setFeeSource] = useState<'ghn_api' | 'free_threshold' | 'studio_fallback'>(
+    'studio_fallback',
+  );
+  const [calculatingFee, setCalculatingFee] = useState(false);
 
   // Optional VAT Invoice
   const [needVat, setNeedVat] = useState(false);
@@ -124,23 +205,37 @@ export function CheckoutModal({
   const [vatTaxId, setVatTaxId] = useState('');
   const [vatEmail, setVatEmail] = useState('');
 
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('COD');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('BANK_TRANSFER');
   const [pendingOrderCode, setPendingOrderCode] = useState('');
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [confirmedOrder, setConfirmedOrder] = useState<OrderRecord | null>(null);
 
+  // Real-time SePay Payment Verification State
+  const [checkingPayment, setCheckingPayment] = useState(false);
+  const [sepayConfigured, setSepayConfigured] = useState(false);
+  const [paymentCheckNotice, setPaymentCheckNotice] = useState<string | null>(null);
+
   useEffect(() => {
     if (!open) return;
     setStep(1);
     setErrorMsg(null);
     setConfirmedOrder(null);
+    setPaymentCheckNotice(null);
     setPendingOrderCode(generateOrderCode());
     setNeedVat(false);
     setVatCompany('');
     setVatTaxId('');
     setVatEmail('');
+    setSelectedProvinceId(0);
+    setSelectedDistrictId(0);
+    setSelectedWardCode('');
+    setDistricts([]);
+    setWards([]);
+    setDistrictName('');
+    setWardName('');
+    setLiveShippingFee(null);
     if (profile) {
       setCustomerName(profile.displayName || '');
       setCustomerPhone(profile.phone || '');
@@ -154,31 +249,266 @@ export function CheckoutModal({
     }
   }, [open, profile]);
 
+  // Fetch GHN Provinces on modal open
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    void fetch('/api/shipping/ghn/provinces')
+      .then((r) => r.json())
+      .then((data: { configured?: boolean; provinces?: GhnProvince[] }) => {
+        if (cancelled) return;
+        setGhnMasterAvailable(Boolean(data.configured));
+        const list = Array.isArray(data.provinces) ? data.provinces : [];
+        setProvinces(list);
+
+        const defaultCityLower = (profile?.defaultCity || '').trim().toLowerCase();
+        if (defaultCityLower && list.length > 0) {
+          const matched = list.find(
+            (p) =>
+              p.ProvinceName.toLowerCase().includes(defaultCityLower) ||
+              defaultCityLower.includes(p.ProvinceName.toLowerCase()),
+          );
+          if (matched) {
+            setSelectedProvinceId(matched.ProvinceID);
+            setCity(matched.ProvinceName);
+          }
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setGhnMasterAvailable(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, profile?.defaultCity]);
+
+  // Fetch Districts when Province changes
+  useEffect(() => {
+    if (!open || !selectedProvinceId || !ghnMasterAvailable) {
+      setDistricts([]);
+      return;
+    }
+    let cancelled = false;
+    setLoadingDistricts(true);
+    void fetch(`/api/shipping/ghn/districts?province_id=${selectedProvinceId}`)
+      .then((r) => r.json())
+      .then((data: { districts?: GhnDistrict[] }) => {
+        if (cancelled) return;
+        setDistricts(Array.isArray(data.districts) ? data.districts : []);
+      })
+      .catch(() => {
+        if (!cancelled) setDistricts([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingDistricts(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, selectedProvinceId, ghnMasterAvailable]);
+
+  // Fetch Wards when District changes
+  useEffect(() => {
+    if (!open || !selectedDistrictId || !ghnMasterAvailable) {
+      setWards([]);
+      return;
+    }
+    let cancelled = false;
+    setLoadingWards(true);
+    void fetch(`/api/shipping/ghn/wards?district_id=${selectedDistrictId}`)
+      .then((r) => r.json())
+      .then((data: { wards?: GhnWard[] }) => {
+        if (cancelled) return;
+        setWards(Array.isArray(data.wards) ? data.wards : []);
+      })
+      .catch(() => {
+        if (!cancelled) setWards([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingWards(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, selectedDistrictId, ghnMasterAvailable]);
+
+  const lineItems: OrderLineItem[] = useMemo(
+    () =>
+      items
+        .map((entry) => {
+          const product = products.find((p) => p.id === entry.productId);
+          if (!product) return null;
+          const variant =
+            product.variants.find((v) => v.id === entry.variantId) ?? product.variants[0];
+          return {
+            productId: product.id,
+            sku: product.sku,
+            name: product.name,
+            variantId: variant.id,
+            variantLabel: variant.label,
+            unitPrice: product.price + variant.priceDelta,
+            quantity: entry.quantity,
+            image: variant.image || product.image,
+            ...(entry.customSpec ? { customSpec: entry.customSpec } : {}),
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null),
+    [items, products],
+  );
+
+  const subtotal = useMemo(
+    () => lineItems.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0),
+    [lineItems],
+  );
+  const totalUnits = useMemo(
+    () => lineItems.reduce((sum, i) => sum + i.quantity, 0),
+    [lineItems],
+  );
+
+  // Calculate GHN or fallback shipping fee live
+  useEffect(() => {
+    if (!open || subtotal <= 0) return;
+    let cancelled = false;
+    setCalculatingFee(true);
+    void fetch('/api/shipping/ghn/fee', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        provinceId: selectedProvinceId || (shippingZone === 'urban' ? 202 : 203),
+        toDistrictId: selectedDistrictId || 0,
+        toWardCode: selectedWardCode || '',
+        weightGrams: Math.max(1200, totalUnits * 1500),
+        insuranceValue: subtotal,
+        freeShippingApplied: subtotal >= FREE_SHIPPING_THRESHOLD,
+      }),
+    })
+      .then((r) => r.json())
+      .then(
+        (data: {
+          fee?: number;
+          source?: 'ghn_api' | 'free_threshold' | 'studio_fallback';
+        }) => {
+          if (cancelled) return;
+          if (typeof data.fee === 'number') {
+            setLiveShippingFee(data.fee);
+            setFeeSource(data.source || 'studio_fallback');
+          }
+        },
+      )
+      .catch(() => {
+        if (!cancelled) {
+          setLiveShippingFee(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setCalculatingFee(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    open,
+    subtotal,
+    totalUnits,
+    selectedProvinceId,
+    selectedDistrictId,
+    selectedWardCode,
+    shippingZone,
+  ]);
+
+  const checkOrderPaymentStatus = useCallback(
+    async (manual = false) => {
+      if (!confirmedOrder || confirmedOrder.paymentStatus === 'PAID') return;
+      if (manual) {
+        setCheckingPayment(true);
+        setPaymentCheckNotice(null);
+      }
+      try {
+        const res = await fetch(
+          `/api/payments/${encodeURIComponent(confirmedOrder.orderCode)}/status`,
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          paid?: boolean;
+          sepayConfigured?: boolean;
+          payment?: {
+            paidAmount: number;
+            paidAtIso: string;
+            gateway: string;
+            referenceCode: string;
+          } | null;
+        };
+        setSepayConfigured(Boolean(data.sepayConfigured));
+        if (data.paid && data.payment) {
+          const verified = data.payment;
+          setConfirmedOrder((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  paymentStatus: 'PAID',
+                  paidAmount: verified.paidAmount || prev.totalAmount,
+                  paidAtIso: verified.paidAtIso,
+                  paymentGateway: verified.gateway,
+                  paymentReferenceCode: verified.referenceCode,
+                }
+              : null,
+          );
+          await onPaymentConfirmed(confirmedOrder.id, confirmedOrder.orderCode, {
+            paidAmount: verified.paidAmount || confirmedOrder.totalAmount,
+            paidAtIso: verified.paidAtIso,
+            gateway: verified.gateway,
+            referenceCode: verified.referenceCode,
+          });
+          setPaymentCheckNotice(null);
+        } else if (manual) {
+          setPaymentCheckNotice(
+            'Chưa ghi nhận giao dịch chuyển khoản mới. Hệ thống vẫn đang tự động kiểm tra mỗi 3 giây.',
+          );
+        }
+      } catch {
+        if (manual) {
+          setPaymentCheckNotice('Không thể kiểm tra lúc này, vui lòng thử lại sau vài giây.');
+        }
+      } finally {
+        if (manual) setCheckingPayment(false);
+      }
+    },
+    [confirmedOrder, onPaymentConfirmed],
+  );
+
+  // Real-time 3-second polling while awaiting BANK_TRANSFER payment confirmation
+  useEffect(() => {
+    if (
+      !open ||
+      step !== 3 ||
+      !confirmedOrder ||
+      confirmedOrder.paymentMethod !== 'BANK_TRANSFER' ||
+      confirmedOrder.paymentStatus === 'PAID'
+    ) {
+      return;
+    }
+    void checkOrderPaymentStatus(false);
+    const timer = setInterval(() => {
+      void checkOrderPaymentStatus(false);
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [open, step, confirmedOrder, checkOrderPaymentStatus]);
+
   if (!open) return null;
 
-  const lineItems: OrderLineItem[] = items
-    .map((entry) => {
-      const product = products.find((p) => p.id === entry.productId);
-      if (!product) return null;
-      const variant =
-        product.variants.find((v) => v.id === entry.variantId) ?? product.variants[0];
-      return {
-        productId: product.id,
-        sku: product.sku,
-        name: product.name,
-        variantId: variant.id,
-        variantLabel: variant.label,
-        unitPrice: product.price + variant.priceDelta,
-        quantity: entry.quantity,
-        image: variant.image || product.image,
-        ...(entry.customSpec ? { customSpec: entry.customSpec } : {}),
-      };
-    })
-    .filter((x): x is NonNullable<typeof x> => x !== null);
+  const fallbackShipping =
+    subtotal >= FREE_SHIPPING_THRESHOLD
+      ? 0
+      : selectedProvinceId === 202 ||
+          selectedProvinceId === 201 ||
+          (selectedProvinceId === 0 && shippingZone === 'urban')
+        ? 45000
+        : 85000;
 
-  const subtotal = lineItems.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
-  const baseShipping =
-    subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : shippingZone === 'urban' ? 45000 : 85000;
+  const baseShipping = liveShippingFee !== null ? liveShippingFee : fallbackShipping;
+
   const voucherEval = appliedVoucher
     ? evaluateVoucher(appliedVoucher, subtotal, baseShipping, vouchers)
     : { valid: false, code: '', discountAmount: 0, shippingOverride: null, message: '' };
@@ -209,7 +539,14 @@ export function CheckoutModal({
       setErrorMsg('Vui lòng nhập đầy đủ địa chỉ nhận hàng và tỉnh/thành phố.');
       return;
     }
-    if (needVat && (vatCompany.trim().length < 2 || vatTaxId.trim().length < 8 || !vatEmail.includes('@'))) {
+    if (ghnMasterAvailable && (!selectedProvinceId || !selectedDistrictId || !selectedWardCode)) {
+      setErrorMsg('Vui lòng chọn đầy đủ Tỉnh/Thành phố, Quận/Huyện và Phường/Xã theo chuẩn GHN.');
+      return;
+    }
+    if (
+      needVat &&
+      (vatCompany.trim().length < 2 || vatTaxId.trim().length < 8 || !vatEmail.includes('@'))
+    ) {
       setErrorMsg('Vui lòng điền đầy đủ Tên công ty, Mã số thuế và Email nhận hóa đơn VAT.');
       return;
     }
@@ -220,13 +557,19 @@ export function CheckoutModal({
   const handleConfirmOrder = async () => {
     setSubmitting(true);
     setErrorMsg(null);
+    const chosenCode = pendingOrderCode || generateOrderCode();
     try {
       const created = await onPlaceOrder({
-        orderCode: pendingOrderCode || generateOrderCode(),
+        orderCode: chosenCode,
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
         shippingAddress: shippingAddress.trim(),
         city: city.trim(),
+        ...(selectedProvinceId > 0 ? { shippingProvinceId: selectedProvinceId } : {}),
+        ...(selectedDistrictId > 0 ? { shippingDistrictId: selectedDistrictId } : {}),
+        ...(selectedWardCode ? { shippingWardCode: selectedWardCode } : {}),
+        ...(districtName.trim() ? { shippingDistrictName: districtName.trim() } : {}),
+        ...(wardName.trim() ? { shippingWardName: wardName.trim() } : {}),
         note: note.trim(),
         paymentMethod,
         voucherCode: voucherEval.valid ? voucherEval.code : '',
@@ -246,16 +589,44 @@ export function CheckoutModal({
         items: lineItems,
         saveAsDefault,
       });
+
+      if (paymentMethod === 'BANK_TRANSFER') {
+        await fetch('/api/payments/register-order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            orderCode: created.orderCode,
+            totalAmount: created.totalAmount,
+          }),
+        }).catch(() => undefined);
+      }
+
       setConfirmedOrder(created);
       setStep(3);
-    } catch {
-      setErrorMsg('Không thể tạo đơn hàng. Vui lòng kiểm tra thông tin và thử lại.');
+    } catch (err) {
+      if (err instanceof Error && err.message === 'UNVERIFIED_EMAIL') {
+        setErrorMsg('Tài khoản chưa xác thực email. Vui lòng xác thực email trước khi đặt hàng.');
+      } else {
+        setErrorMsg('Không thể tạo đơn hàng. Vui lòng kiểm tra thông tin và thử lại.');
+      }
     } finally {
       setSubmitting(false);
     }
   };
 
-  const transferMemo = `TT ${confirmedOrder?.orderCode || pendingOrderCode}`;
+  const transferMemo = `SEVQR ${confirmedOrder?.orderCode || pendingOrderCode}`;
+  const isBankPaid =
+    confirmedOrder?.paymentMethod === 'BANK_TRANSFER' &&
+    confirmedOrder?.paymentStatus === 'PAID';
+
+  const fullAddressDisplay = [
+    confirmedOrder?.shippingAddress,
+    confirmedOrder?.shippingWardName,
+    confirmedOrder?.shippingDistrictName,
+    confirmedOrder?.city,
+  ]
+    .filter(Boolean)
+    .join(', ');
 
   return (
     <div
@@ -298,67 +669,159 @@ export function CheckoutModal({
           </button>
         </div>
 
-        {/* Step 3: Confirmation Receipt */}
+        {/* Step 3: Confirmation Receipt + Real-Time SePay Verification */}
         {step === 3 && confirmedOrder ? (
           <div className="p-6 sm:p-10 bg-white space-y-6">
             <div className="flex items-start gap-4 pb-6 border-b border-[#DCDCD6]">
-              <CheckCircle2 className="w-8 h-8 text-[#1B43D6] shrink-0 mt-1" />
+              {isBankPaid ? (
+                <ShieldCheck className="w-8 h-8 text-emerald-700 shrink-0 mt-1" />
+              ) : (
+                <CheckCircle2 className="w-8 h-8 text-[#1B43D6] shrink-0 mt-1" />
+              )}
               <div>
-                <p className="font-mono-tabular text-xs text-[#1B43D6]">
-                  ĐƠN HÀNG #{confirmedOrder.orderCode} ĐÃ ĐƯỢC XÁC NHẬN
+                <p
+                  className={`font-mono-tabular text-xs font-semibold ${
+                    isBankPaid ? 'text-emerald-700' : 'text-[#1B43D6]'
+                  }`}
+                >
+                  {isBankPaid
+                    ? `ĐƠN HÀNG #${confirmedOrder.orderCode} · THANH TOÁN THÀNH CÔNG`
+                    : `ĐƠN HÀNG #${confirmedOrder.orderCode} ĐÃ ĐƯỢC GHI NHẬN`}
                 </p>
                 <h3 className="mt-1 font-display text-3xl font-semibold text-[#141413]">
-                  Cảm ơn {confirmedOrder.customerName} đã đặt hàng tại HIÊN STUDIO
+                  {isBankPaid
+                    ? `Đã nhận thanh toán thật cho đơn #${confirmedOrder.orderCode}`
+                    : `Cảm ơn ${confirmedOrder.customerName} đã đặt hàng tại HIÊN STUDIO`}
                 </h3>
                 <p className="mt-2 text-sm text-[#5A5A54]">
-                  Xưởng đang kiểm tra sản phẩm và đóng gói thùng bảo vệ. Bạn có thể tra cứu tiến độ đơn bất cứ lúc nào bằng mã <strong className="font-mono-tabular text-[#141413]">#{confirmedOrder.orderCode}</strong>.
+                  {isBankPaid
+                    ? 'Hệ thống đã xác nhận tiền vào tài khoản và đồng bộ trạng thái đã thanh toán. Xưởng đang đóng kiện bảo vệ và chuẩn bị bàn giao cho Giao Hàng Nhanh (GHN).'
+                    : confirmedOrder.paymentMethod === 'BANK_TRANSFER'
+                      ? 'Vui lòng quét mã VietQR VietinBank bên dưới để hoàn tất chuyển khoản. Màn hình này sẽ tự động chuyển sang "Thanh toán thành công" ngay khi hệ thống nhận được tiền thật.'
+                      : `Xưởng đang kiểm tra sản phẩm và đóng gói thùng bảo vệ để giao tới bạn. Theo dõi tiến độ đơn bất cứ lúc nào bằng mã #${confirmedOrder.orderCode}.`}
                 </p>
               </div>
             </div>
 
-            {confirmedOrder.paymentMethod === 'BANK_TRANSFER' && (
-              <div className="p-5 border border-[#1B43D6] bg-[#F4F4F1] flex flex-wrap sm:flex-nowrap items-center gap-5">
-                <DeterministicQrSvg
-                  seed={`TCB|190388682026|${confirmedOrder.totalAmount}|${confirmedOrder.orderCode}`}
-                />
-                <div className="space-y-1.5 text-xs flex-1">
-                  <p className="font-semibold text-[#1B43D6]">
-                    Quét VietQR hoặc chuyển khoản theo thông tin bên dưới
-                  </p>
-                  <p>
-                    Ngân hàng: <strong>Techcombank</strong> · Chủ TK:{' '}
-                    <strong>HIEN STUDIO ATELIER</strong>
-                  </p>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span className="font-mono-tabular">
-                      STK: <strong>190388682026</strong>
+            {confirmedOrder.paymentMethod === 'BANK_TRANSFER' && isBankPaid && (
+              <div className="p-6 border border-emerald-700 bg-emerald-50/70 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 text-emerald-800">
+                    <ShieldCheck className="w-5 h-5 shrink-0" />
+                    <span className="text-sm font-semibold">
+                      Thanh toán thành công — Đã nhận đủ tiền thật
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => copyText('stk', '190388682026')}
-                      className="px-2 py-0.5 bg-white border border-[#DCDCD6] inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Copy className="w-3 h-3" />
-                      <span>{copiedField === 'stk' ? 'Đã chép' : 'Chép STK'}</span>
-                    </button>
                   </div>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span className="font-mono-tabular">
-                      Số tiền: <strong>{formatVnd(confirmedOrder.totalAmount)}</strong>
-                    </span>
-                    <span className="font-mono-tabular">
-                      Nội dung: <strong>TT {confirmedOrder.orderCode}</strong>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => copyText('memo', `TT ${confirmedOrder.orderCode}`)}
-                      className="px-2 py-0.5 bg-white border border-[#DCDCD6] inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Copy className="w-3 h-3" />
-                      <span>{copiedField === 'memo' ? 'Đã chép' : 'Chép nội dung'}</span>
-                    </button>
+                  <span className="font-mono-tabular text-base font-semibold text-emerald-900">
+                    {formatVnd(confirmedOrder.paidAmount || confirmedOrder.totalAmount)}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-emerald-200 text-xs text-[#141413]">
+                  <div>
+                    <span className="text-[#5A5A54] block">Kênh giao dịch</span>
+                    <strong className="font-medium">
+                      {confirmedOrder.paymentGateway || 'VietinBank VietQR'}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-[#5A5A54] block">Mã tham chiếu</span>
+                    <strong className="font-mono-tabular">
+                      {confirmedOrder.paymentReferenceCode || confirmedOrder.orderCode}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-[#5A5A54] block">Thời gian ghi nhận</span>
+                    <strong className="font-mono-tabular">
+                      {confirmedOrder.paidAtIso
+                        ? formatDateTime(confirmedOrder.paidAtIso)
+                        : 'Vừa xong'}
+                    </strong>
                   </div>
                 </div>
+              </div>
+            )}
+
+            {confirmedOrder.paymentMethod === 'BANK_TRANSFER' && !isBankPaid && (
+              <div className="p-5 border border-[#1B43D6] bg-[#F4F4F1] space-y-4">
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-5">
+                  <BankVietQrWidget
+                    amount={confirmedOrder.totalAmount}
+                    purpose={`SEVQR ${confirmedOrder.orderCode}`}
+                  />
+                  <div className="space-y-1.5 text-xs flex-1">
+                    <p className="font-semibold text-[#1B43D6]">
+                      Quét VietQR VietinBank hoặc chuyển khoản đúng nội dung để xác nhận tự động
+                    </p>
+                    <p>
+                      Ngân hàng: <strong>{USER_RECEIVING_INFO.providerLabel}</strong> · BIN:{' '}
+                      <strong className="font-mono-tabular">{USER_RECEIVING_INFO.bankBin}</strong>
+                    </p>
+                    <p className="text-[#5A5A54]">
+                      Chủ tài khoản: <strong className="text-[#141413]">{USER_RECEIVING_INFO.accountHolder}</strong> ·{' '}
+                      {USER_RECEIVING_INFO.bankFullName}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="font-mono-tabular">
+                        Số tài khoản:{' '}
+                        <strong>{USER_RECEIVING_INFO.accountNumber}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => copyText('stk', USER_RECEIVING_INFO.accountNumber)}
+                        className="px-2 py-0.5 bg-white border border-[#DCDCD6] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Copy className="w-3 h-3" />
+                        <span>{copiedField === 'stk' ? 'Đã chép' : 'Chép mã'}</span>
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="font-mono-tabular">
+                        Số tiền: <strong>{formatVnd(confirmedOrder.totalAmount)}</strong>
+                      </span>
+                      <span className="font-mono-tabular">
+                        Nội dung: <strong>SEVQR {confirmedOrder.orderCode}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => copyText('memo', `SEVQR ${confirmedOrder.orderCode}`)}
+                        className="px-2 py-0.5 bg-white border border-[#DCDCD6] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Copy className="w-3 h-3" />
+                        <span>{copiedField === 'memo' ? 'Đã chép' : 'Chép nội dung'}</span>
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-[#5A5A54]">
+                      Lưu ý: Giữ nguyên tiền tố <strong className="text-[#141413]">SEVQR</strong> ở đầu nội dung chuyển khoản để VietinBank &amp; SePay tự động báo nhận tiền ngay lập tức.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-[#DCDCD6] flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div className="flex items-center gap-2 text-[#141413]">
+                    <Loader2 className="w-4 h-4 text-[#1B43D6] animate-spin shrink-0" />
+                    <span>
+                      Đang đồng bộ xác nhận tiền thật từ SePay VietinBank (tự động kiểm tra mỗi 3 giây)...
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={checkingPayment}
+                    onClick={() => void checkOrderPaymentStatus(true)}
+                    className="h-9 px-3.5 bg-white border border-[#141413] text-xs font-medium hover:bg-[#141413] hover:text-white transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${checkingPayment ? 'animate-spin' : ''}`} />
+                    <span>{checkingPayment ? 'Đang kiểm tra...' : 'Kiểm tra ngay'}</span>
+                  </button>
+                </div>
+
+                {!sepayConfigured && (
+                  <p className="text-[11px] text-[#5A5A54]">
+                    Lưu ý vận hành: Máy chủ đang chờ cấu hình <code className="font-mono-tabular">SEPAY_WEBHOOK_API_KEY</code> để nhận webhook tự động; quản trị viên vẫn có thể đối soát thủ công từ Trang Quản Trị.
+                  </p>
+                )}
+                {paymentCheckNotice && (
+                  <p className="text-[11px] text-[#1B43D6]">{paymentCheckNotice}</p>
+                )}
               </div>
             )}
 
@@ -369,9 +832,7 @@ export function CheckoutModal({
                 </p>
                 <p className="font-medium text-[#141413]">{confirmedOrder.customerName}</p>
                 <p className="font-mono-tabular text-[#5A5A54]">{confirmedOrder.customerPhone}</p>
-                <p className="text-[#5A5A54]">
-                  {confirmedOrder.shippingAddress}, {confirmedOrder.city}
-                </p>
+                <p className="text-[#5A5A54]">{fullAddressDisplay}</p>
                 {confirmedOrder.vatInfo && (
                   <p className="text-xs text-[#1B43D6] pt-1">
                     Hóa đơn VAT: {confirmedOrder.vatInfo.companyName} (MST:{' '}
@@ -382,9 +843,15 @@ export function CheckoutModal({
                   Phương thức:{' '}
                   {confirmedOrder.paymentMethod === 'COD'
                     ? 'Thanh toán khi nhận hàng (COD)'
-                    : confirmedOrder.paymentMethod === 'BANK_TRANSFER'
-                      ? 'Chuyển khoản VietQR'
-                      : 'Thẻ thanh toán'}
+                    : 'Chuyển khoản VietinBank VietQR'}
+                  {' · '}
+                  <strong className={isBankPaid ? 'text-emerald-700' : 'text-[#141413]'}>
+                    {confirmedOrder.paymentMethod === 'COD'
+                      ? 'Thu hộ khi giao'
+                      : isBankPaid
+                        ? 'Đã nhận tiền thật'
+                        : 'Chờ chuyển khoản'}
+                  </strong>
                 </p>
               </div>
 
@@ -406,6 +873,14 @@ export function CheckoutModal({
                     </span>
                   </div>
                 ))}
+                <div className="pt-2 border-t border-[#E5E5DF] flex justify-between text-xs text-[#5A5A54]">
+                  <span>Phí vận chuyển</span>
+                  <span className="font-mono-tabular">
+                    {confirmedOrder.shippingFee === 0
+                      ? 'Miễn phí'
+                      : formatVnd(confirmedOrder.shippingFee)}
+                  </span>
+                </div>
                 <div className="pt-2 border-t border-[#DCDCD6] flex justify-between font-semibold text-[#141413]">
                   <span>Tổng thanh toán</span>
                   <span className="font-mono-tabular">{formatVnd(confirmedOrder.totalAmount)}</span>
@@ -437,10 +912,10 @@ export function CheckoutModal({
           <div className="grid grid-cols-1 lg:grid-cols-12">
             {/* Left Form */}
             <div className="lg:col-span-7 p-6 sm:p-8 bg-white border-b lg:border-b-0 lg:border-r border-[#DCDCD6]">
-              {!isSignedIn && (
+              {!isSignedIn ? (
                 <div className="mb-6 p-4 border border-[#DCDCD6] bg-[#F4F4F1] flex flex-wrap items-center justify-between gap-3">
                   <p className="text-xs text-[#3A3A35]">
-                    Đăng nhập bằng Google để lưu đơn hàng lên đám mây và đồng bộ tồn kho trực tuyến.
+                    Đăng nhập bằng Google hoặc tài khoản Email để lưu đơn hàng lên đám mây, đồng bộ trạng thái thanh toán và yêu cầu đổi/trả trong 30 ngày.
                   </p>
                   <button
                     type="button"
@@ -450,13 +925,33 @@ export function CheckoutModal({
                     Đăng nhập nhanh
                   </button>
                 </div>
+              ) : (
+                !isEmailVerified && (
+                  <div className="mb-6 p-4 border border-amber-500 bg-amber-50/75 flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-xs text-[#141413]">
+                      Email tài khoản của bạn chưa được xác thực. Vui lòng xác thực email trước khi đặt hàng để đồng bộ đơn hàng.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={onOpenVerifyAccount}
+                      className="px-3.5 py-2 bg-[#141413] text-white text-xs font-medium hover:bg-[#1B43D6] cursor-pointer whitespace-nowrap"
+                    >
+                      Xác thực email ngay
+                    </button>
+                  </div>
+                )
               )}
 
               {step === 1 && (
                 <form onSubmit={handleNextToPayment} autoComplete="off" className="space-y-4">
-                  <h3 className="font-display text-2xl font-semibold text-[#141413]">
-                    01. Địa chỉ giao hàng
-                  </h3>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-display text-2xl font-semibold text-[#141413]">
+                      01. Địa chỉ giao hàng
+                    </h3>
+                    <span className="text-[11px] font-mono-tabular text-[#5A5A54]">
+                      {ghnMasterAvailable ? 'Chuẩn địa giới GHN' : 'Giao hàng toàn quốc'}
+                    </span>
+                  </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
@@ -489,9 +984,153 @@ export function CheckoutModal({
                     </div>
                   </div>
 
+                  {ghnMasterAvailable ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-xs font-medium text-[#3A3A35] mb-1.5">
+                          Tỉnh / Thành phố *
+                        </label>
+                        <select
+                          required
+                          value={selectedProvinceId || ''}
+                          onChange={(e) => {
+                            const id = Number(e.target.value) || 0;
+                            const found = provinces.find((p) => p.ProvinceID === id);
+                            setSelectedProvinceId(id);
+                            setCity(found?.ProvinceName || '');
+                            setSelectedDistrictId(0);
+                            setDistrictName('');
+                            setSelectedWardCode('');
+                            setWardName('');
+                          }}
+                          className="w-full h-11 px-2.5 bg-white border border-[#DCDCD6] text-xs focus:outline-none focus:border-[#141413]"
+                        >
+                          <option value="">Chọn Tỉnh/Thành</option>
+                          {provinces.map((p) => (
+                            <option key={p.ProvinceID} value={p.ProvinceID}>
+                              {p.ProvinceName}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-medium text-[#3A3A35] mb-1.5">
+                          Quận / Huyện *
+                        </label>
+                        <select
+                          required
+                          disabled={!selectedProvinceId || loadingDistricts}
+                          value={selectedDistrictId || ''}
+                          onChange={(e) => {
+                            const id = Number(e.target.value) || 0;
+                            const found = districts.find((d) => d.DistrictID === id);
+                            setSelectedDistrictId(id);
+                            setDistrictName(found?.DistrictName || '');
+                            setSelectedWardCode('');
+                            setWardName('');
+                          }}
+                          className="w-full h-11 px-2.5 bg-white border border-[#DCDCD6] text-xs focus:outline-none focus:border-[#141413] disabled:bg-[#F4F4F1]"
+                        >
+                          <option value="">
+                            {loadingDistricts ? 'Đang tải...' : 'Chọn Quận/Huyện'}
+                          </option>
+                          {districts.map((d) => (
+                            <option key={d.DistrictID} value={d.DistrictID}>
+                              {d.DistrictName}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-medium text-[#3A3A35] mb-1.5">
+                          Phường / Xã *
+                        </label>
+                        <select
+                          required
+                          disabled={!selectedDistrictId || loadingWards}
+                          value={selectedWardCode}
+                          onChange={(e) => {
+                            const code = e.target.value;
+                            const found = wards.find((w) => w.WardCode === code);
+                            setSelectedWardCode(code);
+                            setWardName(found?.WardName || '');
+                          }}
+                          className="w-full h-11 px-2.5 bg-white border border-[#DCDCD6] text-xs focus:outline-none focus:border-[#141413] disabled:bg-[#F4F4F1]"
+                        >
+                          <option value="">
+                            {loadingWards ? 'Đang tải...' : 'Chọn Phường/Xã'}
+                          </option>
+                          {wards.map((w) => (
+                            <option key={w.WardCode} value={w.WardCode}>
+                              {w.WardName}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-xs font-medium text-[#3A3A35] mb-1.5">
+                          Tỉnh / Thành phố *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          list="hien-provinces-datalist"
+                          autoComplete="off"
+                          value={city}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setCity(val);
+                            const matched = provinces.find(
+                              (p) => p.ProvinceName.toLowerCase() === val.trim().toLowerCase(),
+                            );
+                            setSelectedProvinceId(matched ? matched.ProvinceID : 0);
+                          }}
+                          maxLength={80}
+                          className="w-full h-11 px-3 border border-[#DCDCD6] text-sm focus:outline-none focus:border-[#141413]"
+                        />
+                        <datalist id="hien-provinces-datalist">
+                          {provinces.map((p) => (
+                            <option key={p.ProvinceID} value={p.ProvinceName} />
+                          ))}
+                        </datalist>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-[#3A3A35] mb-1.5">
+                          Quận / Huyện
+                        </label>
+                        <input
+                          type="text"
+                          autoComplete="off"
+                          value={districtName}
+                          onChange={(e) => setDistrictName(e.target.value)}
+                          maxLength={80}
+                          className="w-full h-11 px-3 border border-[#DCDCD6] text-sm focus:outline-none focus:border-[#141413]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-[#3A3A35] mb-1.5">
+                          Phường / Xã
+                        </label>
+                        <input
+                          type="text"
+                          autoComplete="off"
+                          value={wardName}
+                          onChange={(e) => setWardName(e.target.value)}
+                          maxLength={80}
+                          className="w-full h-11 px-3 border border-[#DCDCD6] text-sm focus:outline-none focus:border-[#141413]"
+                        />
+                      </div>
+                    </div>
+                  )}
+
                   <div>
                     <label className="block text-xs font-medium text-[#3A3A35] mb-1.5">
-                      Địa chỉ chi tiết *
+                      Số nhà, tên đường chi tiết *
                     </label>
                     <input
                       type="text"
@@ -504,34 +1143,18 @@ export function CheckoutModal({
                     />
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-medium text-[#3A3A35] mb-1.5">
-                        Tỉnh / Thành phố *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        autoComplete="off"
-                        value={city}
-                        onChange={(e) => setCity(e.target.value)}
-                        maxLength={80}
-                        className="w-full h-11 px-3 border border-[#DCDCD6] text-sm focus:outline-none focus:border-[#141413]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-[#3A3A35] mb-1.5">
-                        Ghi chú giao hàng
-                      </label>
-                      <input
-                        type="text"
-                        autoComplete="off"
-                        value={note}
-                        onChange={(e) => setNote(e.target.value)}
-                        maxLength={300}
-                        className="w-full h-11 px-3 border border-[#DCDCD6] text-sm focus:outline-none focus:border-[#141413]"
-                      />
-                    </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#3A3A35] mb-1.5">
+                      Ghi chú giao hàng
+                    </label>
+                    <input
+                      type="text"
+                      autoComplete="off"
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                      maxLength={300}
+                      className="w-full h-11 px-3 border border-[#DCDCD6] text-sm focus:outline-none focus:border-[#141413]"
+                    />
                   </div>
 
                   <div className="space-y-3 pt-1">
@@ -637,22 +1260,16 @@ export function CheckoutModal({
                     {(
                       [
                         {
-                          id: 'COD' as const,
-                          title: 'Thanh toán khi nhận hàng (COD)',
-                          desc: 'Kiểm tra ngoại quan thùng gỗ/hộp đóng gói trước khi thanh toán trực tiếp cho đơn vị vận chuyển.',
-                          Icon: Truck,
-                        },
-                        {
                           id: 'BANK_TRANSFER' as const,
-                          title: 'Chuyển khoản ngân hàng / VietQR',
-                          desc: 'Chuyển khoản nhanh 24/7 theo mã đơn hàng kèm QR tự điền số tiền. Đơn hàng được ưu tiên xuất xưởng trong ngày.',
+                          title: 'Chuyển khoản VietinBank / VietQR (Xác nhận tự động)',
+                          desc: 'Quét mã VietQR VietinBank tự động điền số tiền & mã đơn. Ngay khi nhận được tiền thật qua SePay Webhook, hệ thống báo Thanh toán thành công và xuất vận đơn ngay.',
                           Icon: Landmark,
                         },
                         {
-                          id: 'CARD' as const,
-                          title: 'Thẻ tín dụng / Thẻ ghi nợ nội địa',
-                          desc: 'Hỗ trợ Visa, Mastercard, Napas với hóa đơn điện tử VAT xuất theo yêu cầu.',
-                          Icon: CreditCard,
+                          id: 'COD' as const,
+                          title: 'Thanh toán khi nhận hàng (COD)',
+                          desc: 'Kiểm tra ngoại quan thùng gỗ/hộp đóng gói trước khi thanh toán trực tiếp cho bưu tá Giao Hàng Nhanh (GHN).',
+                          Icon: Truck,
                         },
                       ]
                     ).map(({ id, title, desc, Icon }) => (
@@ -677,18 +1294,23 @@ export function CheckoutModal({
 
                   {paymentMethod === 'BANK_TRANSFER' && (
                     <div className="p-4 border border-[#1B43D6]/40 bg-[#F9F9F7] flex flex-wrap sm:flex-nowrap items-center gap-4 text-xs">
-                      <DeterministicQrSvg
-                        seed={`TCB|190388682026|${totalAmount}|${pendingOrderCode}`}
-                      />
+                      <BankVietQrWidget amount={totalAmount} purpose={transferMemo} />
                       <div className="space-y-1.5 flex-1">
                         <p className="font-semibold text-[#141413]">
-                          VietQR — Techcombank · HIEN STUDIO ATELIER
+                          {USER_RECEIVING_INFO.providerLabel} · BIN {USER_RECEIVING_INFO.bankBin}
+                        </p>
+                        <p className="text-[#5A5A54]">
+                          Chủ TK:{' '}
+                          <strong className="text-[#141413]">
+                            {USER_RECEIVING_INFO.accountHolder}
+                          </strong>{' '}
+                          · {USER_RECEIVING_INFO.bankFullName}
                         </p>
                         <div className="flex flex-wrap items-center gap-2 font-mono-tabular text-[#3A3A35]">
-                          <span>STK: 1903 8868 2026</span>
+                          <span>Số tài khoản: {USER_RECEIVING_INFO.accountNumber}</span>
                           <button
                             type="button"
-                            onClick={() => copyText('stk2', '190388682026')}
+                            onClick={() => copyText('stk2', USER_RECEIVING_INFO.accountNumber)}
                             className="px-2 py-0.5 bg-white border border-[#DCDCD6] text-[11px] cursor-pointer"
                           >
                             {copiedField === 'stk2' ? 'Đã chép' : 'Chép'}
@@ -696,6 +1318,9 @@ export function CheckoutModal({
                         </div>
                         <p className="font-mono-tabular text-[#1B43D6]">
                           Số tiền: {formatVnd(totalAmount)} · Nội dung: {transferMemo}
+                        </p>
+                        <p className="text-[11px] text-[#5A5A54]">
+                          Bấm "Xác nhận đặt hàng" bên dưới để khóa mã đơn #{pendingOrderCode} và bật chế độ chờ nhận tiền tự động.
                         </p>
                       </div>
                     </div>
@@ -720,7 +1345,7 @@ export function CheckoutModal({
             {/* Right Order Summary */}
             <div className="lg:col-span-5 p-6 sm:p-8 bg-[#F4F4F1] space-y-4">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-[#5A5A54]">
-                Tóm tắt đơn hàng ({lineItems.reduce((s, i) => s + i.quantity, 0)} sản phẩm)
+                Tóm tắt đơn hàng ({totalUnits} sản phẩm)
               </h3>
               <div className="divide-y divide-[#DCDCD6] max-h-72 overflow-y-auto">
                 {lineItems.map((item, idx) => (
@@ -756,9 +1381,16 @@ export function CheckoutModal({
                   </div>
                 )}
                 <div className="flex justify-between text-[#5A5A54]">
-                  <span>Phí vận chuyển</span>
+                  <span>
+                    Phí vận chuyển
+                    {feeSource === 'ghn_api' ? ' (GHN)' : ''}
+                  </span>
                   <span className="font-mono-tabular">
-                    {shippingFee === 0 ? 'Miễn phí' : formatVnd(shippingFee)}
+                    {calculatingFee
+                      ? 'Đang tính...'
+                      : shippingFee === 0
+                        ? 'Miễn phí'
+                        : formatVnd(shippingFee)}
                   </span>
                 </div>
                 <div className="pt-2 border-t border-[#DCDCD6] flex justify-between font-semibold text-[#141413]">

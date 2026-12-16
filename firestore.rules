@@ -79,10 +79,14 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'userId', 'orderCode', 'customerName', 'customerPhone',
-          'shippingAddress', 'city', 'note', 'paymentMethod',
+          'shippingAddress', 'city',
+          'shippingProvinceId', 'shippingDistrictId', 'shippingWardCode',
+          'shippingDistrictName', 'shippingWardName',
+          'note', 'paymentMethod', 'paymentStatus',
+          'paidAmount', 'paidAtIso', 'paymentGateway', 'paymentReferenceCode',
           'voucherCode', 'subtotal', 'discountAmount', 'shippingFee',
-          'totalAmount', 'status', 'trackingCode', 'carrier',
-          'adminNote', 'vatInfo', 'items', 'createdAt', 'updatedAt'
+          'totalAmount', 'status', 'trackingCode', 'carrier', 'expectedDeliveryIso',
+          'adminNote', 'vatInfo', 'afterSalesRequest', 'items', 'createdAt', 'updatedAt'
         ])
         && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
         && data.orderCode is string && data.orderCode.size() >= 4 && data.orderCode.size() <= 32
@@ -91,8 +95,18 @@ service cloud.firestore {
         && data.customerPhone is string && data.customerPhone.size() >= 8 && data.customerPhone.size() <= 24
         && data.shippingAddress is string && data.shippingAddress.size() >= 5 && data.shippingAddress.size() <= 260
         && data.city is string && data.city.size() >= 2 && data.city.size() <= 80
+        && (!('shippingProvinceId' in data) || (data.shippingProvinceId is int && data.shippingProvinceId >= 0 && data.shippingProvinceId <= 10000000))
+        && (!('shippingDistrictId' in data) || (data.shippingDistrictId is int && data.shippingDistrictId >= 0 && data.shippingDistrictId <= 10000000))
+        && (!('shippingWardCode' in data) || (data.shippingWardCode is string && data.shippingWardCode.size() <= 32))
+        && (!('shippingDistrictName' in data) || (data.shippingDistrictName is string && data.shippingDistrictName.size() <= 80))
+        && (!('shippingWardName' in data) || (data.shippingWardName is string && data.shippingWardName.size() <= 80))
         && (!('note' in data) || (data.note is string && data.note.size() <= 300))
-        && data.paymentMethod in ['COD', 'BANK_TRANSFER', 'CARD']
+        && data.paymentMethod in ['COD', 'BANK_TRANSFER']
+        && (!('paymentStatus' in data) || data.paymentStatus in ['UNPAID', 'PAID', 'COD_PENDING', 'REFUNDED'])
+        && (!('paidAmount' in data) || (data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= 2000000000))
+        && (!('paidAtIso' in data) || (data.paidAtIso is string && data.paidAtIso.size() <= 48))
+        && (!('paymentGateway' in data) || (data.paymentGateway is string && data.paymentGateway.size() <= 64))
+        && (!('paymentReferenceCode' in data) || (data.paymentReferenceCode is string && data.paymentReferenceCode.size() <= 64))
         && (!('voucherCode' in data) || (data.voucherCode is string && data.voucherCode.size() <= 32))
         && data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 2000000000
         && data.discountAmount is number && data.discountAmount >= 0 && data.discountAmount <= data.subtotal
@@ -101,8 +115,25 @@ service cloud.firestore {
         && data.status in ['CONFIRMED', 'PREPARING', 'SHIPPING', 'DELIVERED', 'CANCELLED']
         && (!('trackingCode' in data) || (data.trackingCode is string && data.trackingCode.size() <= 64))
         && (!('carrier' in data) || (data.carrier is string && data.carrier.size() <= 64))
+        && (!('expectedDeliveryIso' in data) || (data.expectedDeliveryIso is string && data.expectedDeliveryIso.size() <= 48))
         && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 400))
         && (!('vatInfo' in data) || (data.vatInfo is map && data.vatInfo.keys().size() <= 5))
+        && (!('afterSalesRequest' in data) || (
+          data.afterSalesRequest is map
+          && data.afterSalesRequest.keys().hasAll(['type', 'reason', 'status', 'requestedAtIso'])
+          && data.afterSalesRequest.keys().hasOnly([
+            'type', 'reason', 'exchangeChoice', 'refundBankInfo',
+            'status', 'requestedAtIso', 'resolvedAtIso', 'adminResponse'
+          ])
+          && data.afterSalesRequest.type in ['EXCHANGE', 'RETURN_REFUND']
+          && data.afterSalesRequest.reason is string && data.afterSalesRequest.reason.size() >= 3 && data.afterSalesRequest.reason.size() <= 400
+          && (!('exchangeChoice' in data.afterSalesRequest) || (data.afterSalesRequest.exchangeChoice is string && data.afterSalesRequest.exchangeChoice.size() <= 180))
+          && (!('refundBankInfo' in data.afterSalesRequest) || (data.afterSalesRequest.refundBankInfo is string && data.afterSalesRequest.refundBankInfo.size() <= 180))
+          && data.afterSalesRequest.status in ['REQUESTED', 'APPROVED', 'COMPLETED', 'REJECTED']
+          && data.afterSalesRequest.requestedAtIso is string && data.afterSalesRequest.requestedAtIso.size() <= 48
+          && (!('resolvedAtIso' in data.afterSalesRequest) || (data.afterSalesRequest.resolvedAtIso is string && data.afterSalesRequest.resolvedAtIso.size() <= 48))
+          && (!('adminResponse' in data.afterSalesRequest) || (data.afterSalesRequest.adminResponse is string && data.afterSalesRequest.adminResponse.size() <= 300))
+        ))
         && data.items is list && data.items.size() >= 1 && data.items.size() <= 30
         && data.items[0] is map
         && data.createdAt is timestamp
@@ -115,19 +146,27 @@ service cloud.firestore {
           'itemCount', 'totalAmount', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'orderCode', 'userId', 'phoneLast4', 'status', 'city',
-          'itemCount', 'totalAmount', 'carrier', 'trackingCode', 'createdAt', 'updatedAt'
+          'orderCode', 'userId', 'phoneLast4', 'status',
+          'paymentMethod', 'paymentStatus', 'city',
+          'itemCount', 'totalAmount', 'carrier', 'trackingCode', 'expectedDeliveryIso',
+          'afterSalesType', 'afterSalesStatus',
+          'createdAt', 'updatedAt'
         ])
         && data.orderCode is string && data.orderCode == orderCode
         && data.orderCode.matches('^[A-Z0-9\\-]+$')
         && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
         && data.phoneLast4 is string && data.phoneLast4.matches('^[0-9]{4}$')
         && data.status in ['CONFIRMED', 'PREPARING', 'SHIPPING', 'DELIVERED', 'CANCELLED']
+        && (!('paymentMethod' in data) || data.paymentMethod in ['COD', 'BANK_TRANSFER'])
+        && (!('paymentStatus' in data) || data.paymentStatus in ['UNPAID', 'PAID', 'COD_PENDING', 'REFUNDED'])
         && data.city is string && data.city.size() >= 2 && data.city.size() <= 80
         && data.itemCount is int && data.itemCount >= 1 && data.itemCount <= 300
         && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 2000000000
         && (!('carrier' in data) || (data.carrier is string && data.carrier.size() <= 64))
         && (!('trackingCode' in data) || (data.trackingCode is string && data.trackingCode.size() <= 64))
+        && (!('expectedDeliveryIso' in data) || (data.expectedDeliveryIso is string && data.expectedDeliveryIso.size() <= 48))
+        && (!('afterSalesType' in data) || data.afterSalesType in ['EXCHANGE', 'RETURN_REFUND'])
+        && (!('afterSalesStatus' in data) || data.afterSalesStatus in ['REQUESTED', 'APPROVED', 'COMPLETED', 'REJECTED'])
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -293,9 +332,16 @@ service cloud.firestore {
         && isValidOrder(incoming())
         && incoming().userId == request.auth.uid
         && incoming().status == 'CONFIRMED'
+        && (!('paymentStatus' in incoming()) || incoming().paymentStatus in ['UNPAID', 'COD_PENDING'])
+        && !('paidAmount' in incoming())
+        && !('paidAtIso' in incoming())
+        && !('paymentGateway' in incoming())
+        && !('paymentReferenceCode' in incoming())
+        && !('expectedDeliveryIso' in incoming())
         && !('trackingCode' in incoming())
         && !('carrier' in incoming())
         && !('adminNote' in incoming())
+        && !('afterSalesRequest' in incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isVerified()
@@ -310,8 +356,32 @@ service cloud.firestore {
           || (
             existing().userId == request.auth.uid
             && existing().status in ['CONFIRMED', 'PREPARING']
+            && (!('paymentStatus' in existing()) || existing().paymentStatus != 'PAID')
             && incoming().status == 'CANCELLED'
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          || (
+            existing().userId == request.auth.uid
+            && existing().paymentMethod == 'BANK_TRANSFER'
+            && (!('paymentStatus' in existing()) || existing().paymentStatus == 'UNPAID')
+            && incoming().paymentStatus == 'PAID'
+            && ('paidAmount' in incoming())
+            && incoming().paidAmount >= existing().totalAmount
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'paymentStatus', 'paidAmount', 'paidAtIso', 'paymentGateway', 'paymentReferenceCode', 'updatedAt'
+            ])
+          )
+          || (
+            existing().userId == request.auth.uid
+            && existing().status != 'CANCELLED'
+            && (existing().status == 'DELIVERED' || existing().paymentStatus == 'PAID')
+            && !('afterSalesRequest' in existing())
+            && request.time <= existing().createdAt + duration.value(30, 'd')
+            && ('afterSalesRequest' in incoming())
+            && incoming().afterSalesRequest.status == 'REQUESTED'
+            && !('resolvedAtIso' in incoming().afterSalesRequest)
+            && !('adminResponse' in incoming().afterSalesRequest)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['afterSalesRequest', 'updatedAt'])
           )
         );
       allow delete: if isValidId(orderId) && isAdmin();
@@ -325,6 +395,9 @@ service cloud.firestore {
         && isValidOrderTracking(incoming(), orderCode)
         && incoming().userId == request.auth.uid
         && incoming().status == 'CONFIRMED'
+        && (!('paymentStatus' in incoming()) || incoming().paymentStatus in ['UNPAID', 'COD_PENDING'])
+        && !('afterSalesType' in incoming())
+        && !('afterSalesStatus' in incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isVerified()
@@ -339,8 +412,28 @@ service cloud.firestore {
           || (
             existing().userId == request.auth.uid
             && existing().status in ['CONFIRMED', 'PREPARING']
+            && (!('paymentStatus' in existing()) || existing().paymentStatus != 'PAID')
             && incoming().status == 'CANCELLED'
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          || (
+            existing().userId == request.auth.uid
+            && (!('paymentStatus' in existing()) || existing().paymentStatus == 'UNPAID')
+            && incoming().paymentStatus == 'PAID'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'updatedAt'])
+          )
+          || (
+            existing().userId == request.auth.uid
+            && existing().status != 'CANCELLED'
+            && (existing().status == 'DELIVERED' || existing().paymentStatus == 'PAID')
+            && !('afterSalesStatus' in existing())
+            && request.time <= existing().createdAt + duration.value(30, 'd')
+            && ('afterSalesType' in incoming())
+            && ('afterSalesStatus' in incoming())
+            && incoming().afterSalesStatus == 'REQUESTED'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'afterSalesType', 'afterSalesStatus', 'updatedAt'
+            ])
           )
         );
       allow delete: if isValidId(orderCode) && isAdmin();

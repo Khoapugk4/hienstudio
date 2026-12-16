@@ -16,11 +16,19 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import {
+  createUserWithEmailAndPassword,
+  EmailAuthProvider,
   getRedirectResult,
   onAuthStateChanged,
+  reauthenticateWithCredential,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
   signOut,
+  updatePassword,
+  updateProfile,
   type User,
 } from 'firebase/auth';
 import { ArrowRight, Search, SlidersHorizontal, X } from 'lucide-react';
@@ -44,15 +52,19 @@ import {
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from './lib/firebase';
 import { formatVnd, STORE_VOUCHERS } from './lib/format';
 import type {
+  AfterSalesStatus,
+  AfterSalesType,
   AuthErrorState,
   CartEntry,
   InquiryRecord,
   InquiryStatus,
   InquiryType,
+  OrderAfterSalesRequest,
   OrderLineItem,
   OrderRecord,
   OrderStatus,
   PaymentMethod,
+  PaymentStatus,
   Product,
   ProductCategory,
   ProductReview,
@@ -67,10 +79,35 @@ const LS_CART_KEY = 'hien_studio_cart_v1';
 const LS_WISHLIST_KEY = 'hien_studio_wishlist_v1';
 const LS_RECENT_KEY = 'hien_studio_recent_v1';
 const LS_GUEST_ORDERS_KEY = 'hien_studio_guest_orders_v1';
+const LS_PENDING_REG_PREFIX = 'hien_pending_reg_';
+const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 const ADMIN_EMAIL = 'traigautchin1983@gmail.com';
 
 function isUserAdmin(u: User | null | undefined): boolean {
   return Boolean(u && u.emailVerified && u.email?.toLowerCase() === ADMIN_EMAIL);
+}
+
+function mapFirebaseAuthMessage(code: string): string {
+  switch (code) {
+    case 'auth/email-already-in-use':
+      return 'Email này đã được đăng ký tài khoản. Vui lòng chuyển sang tab Đăng nhập.';
+    case 'auth/invalid-email':
+      return 'Địa chỉ email không đúng định dạng.';
+    case 'auth/weak-password':
+      return 'Mật khẩu quá yếu. Vui lòng dùng tối thiểu 6 ký tự.';
+    case 'auth/user-not-found':
+    case 'auth/wrong-password':
+    case 'auth/invalid-credential':
+      return 'Email hoặc mật khẩu không chính xác.';
+    case 'auth/too-many-requests':
+      return 'Bạn đã thử quá nhiều lần. Vui lòng đợi ít phút rồi thử lại.';
+    case 'auth/requires-recent-login':
+      return 'Vì lý do bảo mật, vui lòng đăng xuất rồi đăng nhập lại trước khi đổi mật khẩu.';
+    case 'auth/operation-not-allowed':
+      return 'Phương thức đăng nhập Email/Mật khẩu chưa được bật trong Firebase Authentication.';
+    default:
+      return `Xác thực không thành công (${code}). Vui lòng thử lại.`;
+  }
 }
 
 type PriceRangeKey = 'all' | 'under3m' | '3m_6m' | 'over6m';
@@ -103,6 +140,7 @@ export default function App() {
   // Auth & User Profile State
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
+  const [authRefreshSeq, setAuthRefreshSeq] = useState(0);
   const [profile, setProfile] = useState<UserProfileData | null>(null);
 
   // Storefront Data State
@@ -149,6 +187,10 @@ export default function App() {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
   const [trackingOpen, setTrackingOpen] = useState(false);
+  const [trackingLookup, setTrackingLookup] = useState<{
+    orderCode: string;
+    phoneLast4: string;
+  } | null>(null);
   const [accountModal, setAccountModal] = useState<{
     open: boolean;
     tab: 'profile' | 'wishlist' | 'orders';
@@ -225,6 +267,10 @@ export default function App() {
     return unsub;
   }, [showToast]);
 
+  const isEmailVerified = Boolean(user?.emailVerified && authRefreshSeq >= 0);
+  const hasPasswordProvider = Boolean(
+    user?.providerData?.some((p) => p.providerId === 'password'),
+  );
   const isAdmin = isUserAdmin(user);
 
   useEffect(() => {
@@ -464,18 +510,45 @@ export default function App() {
     }
 
     const uid = user.uid;
+    const verified = Boolean(user.emailVerified);
     const userRef = doc(db, 'users', uid);
+    const pendingKey = `${LS_PENDING_REG_PREFIX}${uid}`;
 
     const syncUser = async () => {
+      const pendingReg = readLocalJson<{ displayName?: string; phone?: string } | null>(
+        pendingKey,
+        null,
+      );
+      const localWishlist = readLocalJson<string[]>(LS_WISHLIST_KEY, []);
+
+      if (!verified) {
+        setProfile({
+          uid,
+          displayName: (pendingReg?.displayName || user.displayName || 'Khách hàng HIÊN').slice(
+            0,
+            80,
+          ),
+          email: (user.email || '').slice(0, 160),
+          phone: (pendingReg?.phone || '').slice(0, 24),
+          defaultAddress: '',
+          defaultCity: '',
+          wishlist: localWishlist.slice(0, 50),
+        });
+        return;
+      }
+
       try {
         const snap = await getDoc(userRef);
-        const localWishlist = readLocalJson<string[]>(LS_WISHLIST_KEY, []);
         if (!snap.exists()) {
           const newProfile = {
             uid,
-            displayName: (user.displayName || 'Khách hàng HIÊN').slice(0, 80),
+            displayName: (
+              pendingReg?.displayName ||
+              user.displayName ||
+              'Khách hàng HIÊN'
+            ).slice(0, 80),
             email: (user.email || '').slice(0, 160),
-            phone: '',
+            phone: (pendingReg?.phone || '').slice(0, 24),
             defaultAddress: '',
             defaultCity: '',
             wishlist: localWishlist.slice(0, 50),
@@ -483,11 +556,12 @@ export default function App() {
             updatedAt: serverTimestamp(),
           };
           await setDoc(userRef, newProfile);
+          localStorage.removeItem(pendingKey);
           setProfile({
             uid,
             displayName: newProfile.displayName,
             email: newProfile.email,
-            phone: '',
+            phone: newProfile.phone,
             defaultAddress: '',
             defaultCity: '',
             wishlist: newProfile.wishlist,
@@ -499,17 +573,25 @@ export default function App() {
             ? data.wishlist.map(String)
             : [];
           const mergedWish = Array.from(new Set([...remoteWish, ...localWishlist])).slice(0, 50);
-          if (mergedWish.length !== remoteWish.length) {
+          const resolvedPhone = String(data.phone || pendingReg?.phone || '');
+          const resolvedName = String(
+            data.displayName || pendingReg?.displayName || user.displayName || 'Khách hàng',
+          );
+          if (mergedWish.length !== remoteWish.length || (!data.phone && pendingReg?.phone)) {
             await updateDoc(userRef, {
               wishlist: mergedWish,
+              ...(!data.phone && pendingReg?.phone
+                ? { phone: pendingReg.phone.slice(0, 24) }
+                : {}),
               updatedAt: serverTimestamp(),
             });
           }
+          localStorage.removeItem(pendingKey);
           setProfile({
             uid,
-            displayName: String(data.displayName || user.displayName || 'Khách hàng'),
+            displayName: resolvedName,
             email: String(data.email || user.email || ''),
-            phone: String(data.phone || ''),
+            phone: resolvedPhone,
             defaultAddress: String(data.defaultAddress || ''),
             defaultCity: String(data.defaultCity || ''),
             wishlist: mergedWish,
@@ -551,6 +633,10 @@ export default function App() {
 
     void syncUser();
 
+    if (!verified) {
+      return;
+    }
+
     // Cart Listener
     const cartPath = `users/${uid}/cart`;
     const unsubCart = onSnapshot(
@@ -591,8 +677,24 @@ export default function App() {
             customerPhone: String(data.customerPhone),
             shippingAddress: String(data.shippingAddress),
             city: String(data.city),
+            shippingProvinceId:
+              typeof data.shippingProvinceId === 'number' ? data.shippingProvinceId : undefined,
+            shippingDistrictId:
+              typeof data.shippingDistrictId === 'number' ? data.shippingDistrictId : undefined,
+            shippingWardCode: data.shippingWardCode ? String(data.shippingWardCode) : undefined,
+            shippingDistrictName: data.shippingDistrictName
+              ? String(data.shippingDistrictName)
+              : undefined,
+            shippingWardName: data.shippingWardName ? String(data.shippingWardName) : undefined,
             note: data.note ? String(data.note) : '',
             paymentMethod: data.paymentMethod as PaymentMethod,
+            paymentStatus: (data.paymentStatus as PaymentStatus) || undefined,
+            paidAmount: typeof data.paidAmount === 'number' ? data.paidAmount : undefined,
+            paidAtIso: data.paidAtIso ? String(data.paidAtIso) : undefined,
+            paymentGateway: data.paymentGateway ? String(data.paymentGateway) : undefined,
+            paymentReferenceCode: data.paymentReferenceCode
+              ? String(data.paymentReferenceCode)
+              : undefined,
             voucherCode: data.voucherCode ? String(data.voucherCode) : '',
             subtotal: Number(data.subtotal || 0),
             discountAmount: Number(data.discountAmount || 0),
@@ -601,7 +703,11 @@ export default function App() {
             status: data.status as OrderStatus,
             trackingCode: data.trackingCode ? String(data.trackingCode) : '',
             carrier: data.carrier ? String(data.carrier) : '',
+            expectedDeliveryIso: data.expectedDeliveryIso
+              ? String(data.expectedDeliveryIso)
+              : undefined,
             vatInfo: data.vatInfo as VatInvoiceInfo | undefined,
+            afterSalesRequest: data.afterSalesRequest as OrderAfterSalesRequest | undefined,
             items: Array.isArray(data.items) ? (data.items as OrderLineItem[]) : [],
             createdAtIso: timestampToIso(data.createdAt),
           };
@@ -615,7 +721,7 @@ export default function App() {
       unsubCart();
       unsubOrders();
     };
-  }, [authReady, user]);
+  }, [authReady, user, authRefreshSeq]);
 
   // Admin All-Orders & Inquiries Listeners
   useEffect(() => {
@@ -638,8 +744,24 @@ export default function App() {
             customerPhone: String(data.customerPhone),
             shippingAddress: String(data.shippingAddress),
             city: String(data.city),
+            shippingProvinceId:
+              typeof data.shippingProvinceId === 'number' ? data.shippingProvinceId : undefined,
+            shippingDistrictId:
+              typeof data.shippingDistrictId === 'number' ? data.shippingDistrictId : undefined,
+            shippingWardCode: data.shippingWardCode ? String(data.shippingWardCode) : undefined,
+            shippingDistrictName: data.shippingDistrictName
+              ? String(data.shippingDistrictName)
+              : undefined,
+            shippingWardName: data.shippingWardName ? String(data.shippingWardName) : undefined,
             note: data.note ? String(data.note) : '',
             paymentMethod: data.paymentMethod as PaymentMethod,
+            paymentStatus: (data.paymentStatus as PaymentStatus) || undefined,
+            paidAmount: typeof data.paidAmount === 'number' ? data.paidAmount : undefined,
+            paidAtIso: data.paidAtIso ? String(data.paidAtIso) : undefined,
+            paymentGateway: data.paymentGateway ? String(data.paymentGateway) : undefined,
+            paymentReferenceCode: data.paymentReferenceCode
+              ? String(data.paymentReferenceCode)
+              : undefined,
             voucherCode: data.voucherCode ? String(data.voucherCode) : '',
             subtotal: Number(data.subtotal || 0),
             discountAmount: Number(data.discountAmount || 0),
@@ -648,8 +770,12 @@ export default function App() {
             status: data.status as OrderStatus,
             trackingCode: data.trackingCode ? String(data.trackingCode) : '',
             carrier: data.carrier ? String(data.carrier) : '',
+            expectedDeliveryIso: data.expectedDeliveryIso
+              ? String(data.expectedDeliveryIso)
+              : undefined,
             adminNote: data.adminNote ? String(data.adminNote) : '',
             vatInfo: data.vatInfo as VatInvoiceInfo | undefined,
+            afterSalesRequest: data.afterSalesRequest as OrderAfterSalesRequest | undefined,
             items: Array.isArray(data.items) ? (data.items as OrderLineItem[]) : [],
             createdAtIso: timestampToIso(data.createdAt),
           };
@@ -828,6 +954,117 @@ export default function App() {
     }
   };
 
+  const handleEmailSignIn = async (email: string, password: string) => {
+    setAuthError(null);
+    const domain = typeof window !== 'undefined' ? window.location.hostname : '';
+    try {
+      const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+      if (isUserAdmin(cred.user)) {
+        setAccountModal((prev) => ({ ...prev, open: false }));
+        setPageMode('admin');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        showToast('Đã nhận diện tài khoản Quản trị viên.');
+      } else if (!cred.user.emailVerified) {
+        showToast('Đăng nhập thành công. Vui lòng xác thực email để mở khóa đặt hàng.');
+      } else {
+        showToast('Đăng nhập thành công.');
+      }
+    } catch (err: unknown) {
+      const fbErr = err as { code?: string };
+      const code = fbErr?.code || 'auth/unknown';
+      const msg = mapFirebaseAuthMessage(code);
+      setAuthError({ code, domain, message: msg });
+      throw new Error(msg);
+    }
+  };
+
+  const handleEmailSignUp = async (input: {
+    displayName: string;
+    phone: string;
+    email: string;
+    password: string;
+  }) => {
+    setAuthError(null);
+    const domain = typeof window !== 'undefined' ? window.location.hostname : '';
+    try {
+      const cred = await createUserWithEmailAndPassword(
+        auth,
+        input.email.trim(),
+        input.password,
+      );
+      const cleanName = input.displayName.trim().slice(0, 80);
+      const cleanPhone = input.phone.trim().slice(0, 24);
+      localStorage.setItem(
+        `${LS_PENDING_REG_PREFIX}${cred.user.uid}`,
+        JSON.stringify({ displayName: cleanName, phone: cleanPhone }),
+      );
+      await updateProfile(cred.user, { displayName: cleanName }).catch(() => undefined);
+      await sendEmailVerification(cred.user);
+      setAuthRefreshSeq((s) => s + 1);
+      showToast('Đã tạo tài khoản và gửi email xác thực.');
+    } catch (err: unknown) {
+      const fbErr = err as { code?: string };
+      const code = fbErr?.code || 'auth/unknown';
+      const msg = mapFirebaseAuthMessage(code);
+      setAuthError({ code, domain, message: msg });
+      throw new Error(msg);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (!auth.currentUser) return;
+    try {
+      await sendEmailVerification(auth.currentUser);
+      showToast('Đã gửi lại email xác thực. Hãy kiểm tra Hộp thư đến & Spam.');
+    } catch (err: unknown) {
+      const fbErr = err as { code?: string };
+      const msg = mapFirebaseAuthMessage(fbErr?.code || 'auth/unknown');
+      showToast(msg);
+      throw new Error(msg);
+    }
+  };
+
+  const handleCheckEmailVerified = async (): Promise<boolean> => {
+    if (!auth.currentUser) return false;
+    await auth.currentUser.reload();
+    await auth.currentUser.getIdToken(true);
+    setUser(auth.currentUser);
+    setAuthRefreshSeq((s) => s + 1);
+    if (auth.currentUser.emailVerified) {
+      showToast('Email đã được xác thực thành công!');
+      return true;
+    }
+    showToast('Chưa thấy email được xác thực. Vui lòng bấm liên kết trong email trước.');
+    return false;
+  };
+
+  const handleSendPasswordReset = async (email: string) => {
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+      showToast('Đã gửi email đặt lại mật khẩu.');
+    } catch (err: unknown) {
+      const fbErr = err as { code?: string };
+      const msg = mapFirebaseAuthMessage(fbErr?.code || 'auth/unknown');
+      throw new Error(msg);
+    }
+  };
+
+  const handleChangePassword = async (currentPassword: string, newPassword: string) => {
+    if (!auth.currentUser || !auth.currentUser.email) {
+      throw new Error('Không tìm thấy phiên đăng nhập hợp lệ.');
+    }
+    try {
+      const credential = EmailAuthProvider.credential(auth.currentUser.email, currentPassword);
+      await reauthenticateWithCredential(auth.currentUser, credential);
+      await updatePassword(auth.currentUser, newPassword);
+      showToast('Đã đổi mật khẩu thành công.');
+    } catch (err: unknown) {
+      const fbErr = err as { code?: string };
+      const msg = mapFirebaseAuthMessage(fbErr?.code || 'auth/unknown');
+      throw new Error(msg);
+    }
+  };
+
   const handleSignOut = async () => {
     await signOut(auth);
     setPageMode('store');
@@ -853,7 +1090,7 @@ export default function App() {
     const existing = cart.find((c) => c.id === entryId);
     const nextQty = Math.min(99, (existing?.quantity ?? 0) + quantity);
 
-    if (user) {
+    if (user && isEmailVerified) {
       const itemRef = doc(db, 'users', user.uid, 'cart', entryId);
       try {
         if (existing) {
@@ -913,7 +1150,7 @@ export default function App() {
       return;
     }
     const clamped = Math.min(99, qty);
-    if (user) {
+    if (user && isEmailVerified) {
       try {
         await updateDoc(doc(db, 'users', user.uid, 'cart', entryId), {
           quantity: clamped,
@@ -928,7 +1165,7 @@ export default function App() {
   };
 
   const handleRemoveCartItem = async (entryId: string) => {
-    if (user) {
+    if (user && isEmailVerified) {
       try {
         await deleteDoc(doc(db, 'users', user.uid, 'cart', entryId));
       } catch (err) {
@@ -947,7 +1184,7 @@ export default function App() {
     setWishlist(next);
     showToast(exists ? 'Đã xóa khỏi danh sách yêu thích.' : 'Đã lưu vào danh sách yêu thích.');
 
-    if (user) {
+    if (user && isEmailVerified) {
       try {
         await updateDoc(doc(db, 'users', user.uid), {
           wishlist: next,
@@ -979,19 +1216,43 @@ export default function App() {
     defaultCity: string;
   }) => {
     if (!user) return;
-    try {
-      await updateDoc(doc(db, 'users', user.uid), {
-        displayName: data.displayName.slice(0, 80),
-        phone: data.phone.slice(0, 24),
-        defaultAddress: data.defaultAddress.slice(0, 240),
-        defaultCity: data.defaultCity.slice(0, 80),
-        updatedAt: serverTimestamp(),
-      });
+    const cleanName = data.displayName.slice(0, 80);
+    const cleanPhone = data.phone.slice(0, 24);
+    if (!isEmailVerified) {
+      localStorage.setItem(
+        `${LS_PENDING_REG_PREFIX}${user.uid}`,
+        JSON.stringify({ displayName: cleanName, phone: cleanPhone }),
+      );
       setProfile((prev) =>
         prev
           ? {
               ...prev,
-              ...data,
+              displayName: cleanName,
+              phone: cleanPhone,
+              defaultAddress: data.defaultAddress.slice(0, 240),
+              defaultCity: data.defaultCity.slice(0, 80),
+            }
+          : null,
+      );
+      return;
+    }
+    try {
+      await updateDoc(doc(db, 'users', user.uid), {
+        displayName: cleanName,
+        phone: cleanPhone,
+        defaultAddress: data.defaultAddress.slice(0, 240),
+        defaultCity: data.defaultCity.slice(0, 80),
+        updatedAt: serverTimestamp(),
+      });
+      await updateProfile(user, { displayName: cleanName }).catch(() => undefined);
+      setProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              displayName: cleanName,
+              phone: cleanPhone,
+              defaultAddress: data.defaultAddress.slice(0, 240),
+              defaultCity: data.defaultCity.slice(0, 80),
             }
           : null,
       );
@@ -1037,6 +1298,11 @@ export default function App() {
     customerPhone: string;
     shippingAddress: string;
     city: string;
+    shippingProvinceId?: number;
+    shippingDistrictId?: number;
+    shippingWardCode?: string;
+    shippingDistrictName?: string;
+    shippingWardName?: string;
     note: string;
     paymentMethod: PaymentMethod;
     voucherCode: string;
@@ -1050,8 +1316,17 @@ export default function App() {
   }): Promise<OrderRecord> => {
     const orderId = `ord_${Date.now()}_${Math.floor(100 + Math.random() * 899)}`;
     const nowIso = new Date().toISOString();
+    const initialPaymentStatus: PaymentStatus =
+      payload.paymentMethod === 'COD' ? 'COD_PENDING' : 'UNPAID';
 
-    if (user) {
+    if (user && !isEmailVerified) {
+      showToast('Vui lòng xác thực email trước khi đặt hàng bằng tài khoản.');
+      setCheckoutOpen(false);
+      setAccountModal({ open: true, tab: 'profile' });
+      throw new Error('UNVERIFIED_EMAIL');
+    }
+
+    if (user && isEmailVerified) {
       const path = `orders/${orderId}`;
       try {
         await setDoc(doc(db, 'orders', orderId), {
@@ -1061,8 +1336,24 @@ export default function App() {
           customerPhone: payload.customerPhone,
           shippingAddress: payload.shippingAddress,
           city: payload.city,
+          ...(payload.shippingProvinceId !== undefined
+            ? { shippingProvinceId: Math.round(payload.shippingProvinceId) }
+            : {}),
+          ...(payload.shippingDistrictId !== undefined
+            ? { shippingDistrictId: Math.round(payload.shippingDistrictId) }
+            : {}),
+          ...(payload.shippingWardCode
+            ? { shippingWardCode: payload.shippingWardCode.slice(0, 32) }
+            : {}),
+          ...(payload.shippingDistrictName
+            ? { shippingDistrictName: payload.shippingDistrictName.slice(0, 80) }
+            : {}),
+          ...(payload.shippingWardName
+            ? { shippingWardName: payload.shippingWardName.slice(0, 80) }
+            : {}),
           ...(payload.note ? { note: payload.note } : {}),
           paymentMethod: payload.paymentMethod,
+          paymentStatus: initialPaymentStatus,
           ...(payload.voucherCode ? { voucherCode: payload.voucherCode } : {}),
           ...(payload.vatInfo ? { vatInfo: payload.vatInfo } : {}),
           subtotal: payload.subtotal,
@@ -1083,6 +1374,8 @@ export default function App() {
           userId: user.uid,
           phoneLast4,
           status: 'CONFIRMED',
+          paymentMethod: payload.paymentMethod,
+          paymentStatus: initialPaymentStatus,
           city: payload.city,
           itemCount: payload.items.reduce((s, i) => s + i.quantity, 0),
           totalAmount: payload.totalAmount,
@@ -1126,6 +1419,7 @@ export default function App() {
         id: orderId,
         userId: user.uid,
         ...payload,
+        paymentStatus: initialPaymentStatus,
         status: 'CONFIRMED',
         createdAtIso: nowIso,
       };
@@ -1135,6 +1429,7 @@ export default function App() {
       id: orderId,
       userId: 'guest',
       ...payload,
+      paymentStatus: initialPaymentStatus,
       status: 'CONFIRMED',
       createdAtIso: nowIso,
     };
@@ -1144,9 +1439,117 @@ export default function App() {
     return guestRecord;
   };
 
+  const handleConfirmOrderPayment = async (
+    orderId: string,
+    orderCode: string,
+    payment: {
+      paidAmount: number;
+      paidAtIso: string;
+      gateway: string;
+      referenceCode: string;
+    },
+  ) => {
+    setGuestOrders((prev) =>
+      prev.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              paymentStatus: 'PAID',
+              paidAmount: payment.paidAmount,
+              paidAtIso: payment.paidAtIso,
+              paymentGateway: payment.gateway,
+              paymentReferenceCode: payment.referenceCode,
+            }
+          : o,
+      ),
+    );
+
+    if (user) {
+      const targetOrder =
+        cloudOrders.find((o) => o.id === orderId) ||
+        adminOrders.find((o) => o.id === orderId);
+      if (targetOrder && targetOrder.paymentStatus === 'PAID') {
+        return;
+      }
+      if (targetOrder || isAdmin) {
+        try {
+          await updateDoc(doc(db, 'orders', orderId), {
+            paymentStatus: 'PAID',
+            paidAmount: Math.max(0, Math.round(payment.paidAmount)),
+            paidAtIso: payment.paidAtIso.slice(0, 48),
+            paymentGateway: payment.gateway.slice(0, 64),
+            paymentReferenceCode: payment.referenceCode.slice(0, 64),
+            updatedAt: serverTimestamp(),
+          });
+          await updateDoc(doc(db, 'order_tracking', orderCode), {
+            paymentStatus: 'PAID',
+            updatedAt: serverTimestamp(),
+          }).catch(() => undefined);
+          showToast(`Đơn #${orderCode} đã xác nhận thanh toán thành công!`);
+        } catch (err) {
+          handleFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`);
+        }
+      }
+    } else {
+      showToast(`Đơn #${orderCode} đã xác nhận thanh toán thành công!`);
+    }
+  };
+
+  const handleAttachGhnShipment = async (
+    orderId: string,
+    orderCode: string,
+    shipment: {
+      trackingCode: string;
+      carrier: string;
+      expectedDeliveryIso?: string;
+    },
+  ) => {
+    const target = adminOrders.find((o) => o.id === orderId);
+    const nextStatus: OrderStatus =
+      target && target.status === 'CONFIRMED' ? 'PREPARING' : target?.status || 'PREPARING';
+    try {
+      await updateDoc(doc(db, 'orders', orderId), {
+        carrier: shipment.carrier.slice(0, 64),
+        trackingCode: shipment.trackingCode.slice(0, 64),
+        ...(shipment.expectedDeliveryIso
+          ? { expectedDeliveryIso: shipment.expectedDeliveryIso.slice(0, 48) }
+          : {}),
+        status: nextStatus,
+        updatedAt: serverTimestamp(),
+      });
+      await updateDoc(doc(db, 'order_tracking', orderCode), {
+        carrier: shipment.carrier.slice(0, 64),
+        trackingCode: shipment.trackingCode.slice(0, 64),
+        ...(shipment.expectedDeliveryIso
+          ? { expectedDeliveryIso: shipment.expectedDeliveryIso.slice(0, 48) }
+          : {}),
+        status: nextStatus,
+        updatedAt: serverTimestamp(),
+      }).catch(() => undefined);
+      showToast(`Đã tạo vận đơn GHN ${shipment.trackingCode} cho đơn #${orderCode}.`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`);
+    }
+  };
+
+  const handleGetAdminToken = useCallback(
+    async () => (user ? user.getIdToken() : null),
+    [user],
+  );
+
   const handleCancelOrder = async (orderId: string) => {
     const cloudTarget = cloudOrders.find((o) => o.id === orderId);
-    if (user && cloudTarget) {
+    const guestTarget = guestOrders.find((o) => o.id === orderId);
+    const target = cloudTarget || guestTarget;
+
+    if (target && (target.paymentStatus === 'PAID' || target.paymentStatus === 'REFUNDED')) {
+      showToast(
+        'Đơn hàng đã thanh toán trước không thể hủy trực tiếp. Bạn có thể gửi yêu cầu Đổi hàng hoặc Trả hàng hoàn tiền trong 30 ngày.',
+      );
+      return;
+    }
+
+    if (user && isEmailVerified && cloudTarget) {
       try {
         await updateDoc(doc(db, 'orders', orderId), {
           status: 'CANCELLED',
@@ -1169,12 +1572,87 @@ export default function App() {
     showToast('Đã hủy đơn hàng.');
   };
 
+  const handleSubmitAfterSalesRequest = async (
+    orderId: string,
+    payload: {
+      type: AfterSalesType;
+      reason: string;
+      exchangeChoice?: string;
+      refundBankInfo?: string;
+    },
+  ) => {
+    const cloudTarget = cloudOrders.find((o) => o.id === orderId);
+    const guestTarget = guestOrders.find((o) => o.id === orderId);
+    const target = cloudTarget || guestTarget;
+    if (!target) {
+      throw new Error('Không tìm thấy đơn hàng.');
+    }
+    if (target.status === 'CANCELLED') {
+      throw new Error('Đơn hàng đã hủy không thể gửi yêu cầu đổi/trả.');
+    }
+    if (target.status !== 'DELIVERED' && target.paymentStatus !== 'PAID') {
+      throw new Error('Chỉ hỗ trợ đổi/trả cho đơn đã thanh toán trước hoặc đã giao thành công.');
+    }
+    if (target.afterSalesRequest) {
+      throw new Error('Đơn hàng này đã có yêu cầu đổi/trả trước đó.');
+    }
+    const createdMs = new Date(target.createdAtIso).getTime();
+    if (!Number.isFinite(createdMs) || Date.now() - createdMs > THIRTY_DAYS_MS) {
+      throw new Error('Đơn hàng đã quá 30 ngày nên không còn đủ điều kiện đổi hoặc trả hàng.');
+    }
+
+    const requestObj: OrderAfterSalesRequest = {
+      type: payload.type,
+      reason: payload.reason.trim().slice(0, 400),
+      ...(payload.exchangeChoice?.trim()
+        ? { exchangeChoice: payload.exchangeChoice.trim().slice(0, 180) }
+        : {}),
+      ...(payload.refundBankInfo?.trim()
+        ? { refundBankInfo: payload.refundBankInfo.trim().slice(0, 180) }
+        : {}),
+      status: 'REQUESTED',
+      requestedAtIso: new Date().toISOString(),
+    };
+
+    if (user && isEmailVerified && cloudTarget) {
+      try {
+        await updateDoc(doc(db, 'orders', orderId), {
+          afterSalesRequest: requestObj,
+          updatedAt: serverTimestamp(),
+        });
+        await updateDoc(doc(db, 'order_tracking', cloudTarget.orderCode), {
+          afterSalesType: requestObj.type,
+          afterSalesStatus: 'REQUESTED',
+          updatedAt: serverTimestamp(),
+        }).catch(() => undefined);
+        showToast(
+          payload.type === 'EXCHANGE'
+            ? `Đã gửi yêu cầu đổi hàng cho đơn #${cloudTarget.orderCode}.`
+            : `Đã gửi yêu cầu trả hàng hoàn tiền cho đơn #${cloudTarget.orderCode}.`,
+        );
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`);
+      }
+      return;
+    }
+
+    setGuestOrders((prev) =>
+      prev.map((o) => (o.id === orderId ? { ...o, afterSalesRequest: requestObj } : o)),
+    );
+    showToast(
+      payload.type === 'EXCHANGE'
+        ? 'Đã ghi nhận yêu cầu đổi hàng.'
+        : 'Đã ghi nhận yêu cầu trả hàng hoàn tiền.',
+    );
+  };
+
   const handleAdminUpdateOrder = async (
     orderId: string,
     patch: {
       status?: OrderStatus;
       carrier?: string;
       trackingCode?: string;
+      expectedDeliveryIso?: string;
       adminNote?: string;
     },
   ) => {
@@ -1188,6 +1666,9 @@ export default function App() {
       if (patch.trackingCode !== undefined) {
         updatePayload.trackingCode = patch.trackingCode.slice(0, 64);
       }
+      if (patch.expectedDeliveryIso !== undefined) {
+        updatePayload.expectedDeliveryIso = patch.expectedDeliveryIso.slice(0, 48);
+      }
       if (patch.adminNote !== undefined) updatePayload.adminNote = patch.adminNote.slice(0, 400);
 
       await updateDoc(doc(db, 'orders', orderId), updatePayload);
@@ -1200,6 +1681,9 @@ export default function App() {
         if (patch.carrier !== undefined) trackingUpdate.carrier = patch.carrier.slice(0, 64);
         if (patch.trackingCode !== undefined) {
           trackingUpdate.trackingCode = patch.trackingCode.slice(0, 64);
+        }
+        if (patch.expectedDeliveryIso !== undefined) {
+          trackingUpdate.expectedDeliveryIso = patch.expectedDeliveryIso.slice(0, 48);
         }
         await updateDoc(doc(db, 'order_tracking', target.orderCode), trackingUpdate).catch(
           () => undefined,
@@ -1217,6 +1701,58 @@ export default function App() {
         }
       }
       showToast('Đã cập nhật đơn hàng & vận đơn.');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`);
+    }
+  };
+
+  const handleAdminResolveAfterSales = async (
+    orderId: string,
+    status: AfterSalesStatus,
+    adminResponse: string,
+  ) => {
+    const target = adminOrders.find((o) => o.id === orderId);
+    if (!target?.afterSalesRequest) return;
+
+    const cleanResp = adminResponse.trim().slice(0, 300);
+    const nextAfterSales: OrderAfterSalesRequest = {
+      type: target.afterSalesRequest.type,
+      reason: target.afterSalesRequest.reason,
+      ...(target.afterSalesRequest.exchangeChoice
+        ? { exchangeChoice: target.afterSalesRequest.exchangeChoice }
+        : {}),
+      ...(target.afterSalesRequest.refundBankInfo
+        ? { refundBankInfo: target.afterSalesRequest.refundBankInfo }
+        : {}),
+      requestedAtIso: target.afterSalesRequest.requestedAtIso,
+      status,
+      resolvedAtIso: new Date().toISOString(),
+      ...(cleanResp ? { adminResponse: cleanResp } : {}),
+    };
+
+    const shouldMarkRefunded =
+      status === 'COMPLETED' &&
+      nextAfterSales.type === 'RETURN_REFUND' &&
+      target.paymentStatus === 'PAID';
+
+    try {
+      await updateDoc(doc(db, 'orders', orderId), {
+        afterSalesRequest: nextAfterSales,
+        ...(shouldMarkRefunded ? { paymentStatus: 'REFUNDED' } : {}),
+        updatedAt: serverTimestamp(),
+      });
+      await updateDoc(doc(db, 'order_tracking', target.orderCode), {
+        afterSalesType: nextAfterSales.type,
+        afterSalesStatus: status,
+        ...(shouldMarkRefunded ? { paymentStatus: 'REFUNDED' } : {}),
+        updatedAt: serverTimestamp(),
+      }).catch(() => undefined);
+
+      showToast(
+        shouldMarkRefunded
+          ? `Đã hoàn tất trả hàng & hoàn tiền cho đơn #${target.orderCode}.`
+          : `Đã cập nhật yêu cầu đổi/trả cho đơn #${target.orderCode}.`,
+      );
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`);
     }
@@ -1365,7 +1901,11 @@ export default function App() {
     comment: string;
     variantLabel: string;
   }) => {
-    if (!user) return;
+    if (!user || !isEmailVerified) {
+      showToast('Vui lòng xác thực email trước khi gửi đánh giá.');
+      setAccountModal({ open: true, tab: 'profile' });
+      return;
+    }
     const revId = `rev_${Date.now()}_${Math.floor(100 + Math.random() * 899)}`;
     const hasOrderedProduct = cloudOrders.some(
       (o) =>
@@ -1391,7 +1931,7 @@ export default function App() {
   };
 
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
-  const displayedOrders = user ? cloudOrders : guestOrders;
+  const displayedOrders = user && isEmailVerified ? cloudOrders : guestOrders;
   const recentProducts = recentIds
     .map((id) => activeStoreProducts.find((p) => p.id === id))
     .filter((p): p is Product => Boolean(p));
@@ -1467,7 +2007,11 @@ export default function App() {
             onSignIn={() => void handleSignIn()}
             onClearAuthError={() => setAuthError(null)}
             onBackToStore={() => setPageMode('store')}
+            onGetAdminToken={handleGetAdminToken}
             onUpdateOrder={handleAdminUpdateOrder}
+            onResolveAfterSales={handleAdminResolveAfterSales}
+            onConfirmOrderPayment={handleConfirmOrderPayment}
+            onAttachGhnShipment={handleAttachGhnShipment}
             onSaveProductOverride={handleSaveProductOverride}
             onDeleteReview={handleDeleteReview}
             onSaveVoucher={handleSaveVoucher}
@@ -1544,7 +2088,7 @@ export default function App() {
                   { code: '01', title: 'Chế tác thủ công', sub: 'Gốm Bát Tràng & gỗ Bắc Mỹ' },
                   { code: '02', title: 'Bảo hành 36–60 tháng', sub: 'Phần cứng & mạch chiếu sáng' },
                   { code: '03', title: 'Đóng gói an toàn', sub: 'Thùng gỗ & mút định hình 5 lớp' },
-                  { code: '04', title: 'Đổi trả trong 14 ngày', sub: 'Hỗ trợ kiểm hàng trước khi nhận' },
+                  { code: '04', title: 'Đổi trả trong 30 ngày', sub: 'Hỗ trợ đổi hàng & hoàn tiền minh bạch' },
                 ].map((item) => (
                   <div key={item.code} className="p-4 sm:p-5">
                     <p className="font-mono-tabular text-xs text-[#1B43D6]">{item.code}</p>
@@ -1988,7 +2532,7 @@ export default function App() {
 
         <div className="border-t border-[#DCDCD6] px-4 sm:px-8 py-4 mx-auto max-w-[1320px] flex flex-wrap items-center justify-between gap-2 text-xs text-[#64645E]">
           <span>© 2026 HIÊN STUDIO. Bảo lưu mọi quyền thiết kế.</span>
-          <span>Thanh toán hỗ trợ: COD · VietQR · Thẻ quốc tế</span>
+          <span>Thanh toán hỗ trợ: COD · VietinBank VietQR</span>
         </div>
       </footer>
 
@@ -2051,9 +2595,15 @@ export default function App() {
         shippingZone={shippingZone}
         profile={profile}
         isSignedIn={Boolean(user)}
+        isEmailVerified={isEmailVerified}
         onClose={() => setCheckoutOpen(false)}
         onPlaceOrder={handlePlaceOrder}
+        onPaymentConfirmed={handleConfirmOrderPayment}
         onSignIn={() => void handleSignIn()}
+        onOpenVerifyAccount={() => {
+          setCheckoutOpen(false);
+          setAccountModal({ open: true, tab: 'profile' });
+        }}
         onViewOrders={() => setAccountModal({ open: true, tab: 'orders' })}
       />
 
@@ -2071,13 +2621,19 @@ export default function App() {
       <OrderTrackingModal
         open={trackingOpen}
         localOrders={displayedOrders}
-        onClose={() => setTrackingOpen(false)}
+        initialLookup={trackingLookup}
+        onClose={() => {
+          setTrackingOpen(false);
+          setTrackingLookup(null);
+        }}
       />
 
       <AccountModal
         open={accountModal.open}
         initialTab={accountModal.tab}
         isSignedIn={Boolean(user)}
+        isEmailVerified={isEmailVerified}
+        hasPasswordProvider={hasPasswordProvider}
         isAdmin={isAdmin}
         userEmail={user?.email || ''}
         authError={authError}
@@ -2087,6 +2643,12 @@ export default function App() {
         orders={displayedOrders}
         onClose={() => setAccountModal((prev) => ({ ...prev, open: false }))}
         onSignIn={() => void handleSignIn()}
+        onEmailSignIn={handleEmailSignIn}
+        onEmailSignUp={handleEmailSignUp}
+        onResendVerification={handleResendVerification}
+        onCheckEmailVerified={handleCheckEmailVerified}
+        onSendPasswordReset={handleSendPasswordReset}
+        onChangePassword={handleChangePassword}
         onClearAuthError={() => setAuthError(null)}
         onSignOut={() => void handleSignOut()}
         onOpenAdminPage={() => {
@@ -2095,10 +2657,14 @@ export default function App() {
         }}
         onSaveProfile={handleSaveProfile}
         onCancelOrder={handleCancelOrder}
+        onSubmitAfterSalesRequest={handleSubmitAfterSalesRequest}
         onToggleWishlist={(pid) => void handleToggleWishlist(pid)}
         onAddToCart={(p, vid) => void handleAddToCart(p, vid, 1)}
         onOpenDetail={(p) => handleOpenDetail(p)}
-        onOpenOrderTracking={() => setTrackingOpen(true)}
+        onOpenOrderTracking={(prefill) => {
+          setTrackingLookup(prefill || null);
+          setTrackingOpen(true);
+        }}
       />
 
       {/* Non-intrusive Action Toast */}

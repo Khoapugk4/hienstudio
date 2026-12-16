@@ -54,7 +54,9 @@ export interface CartEntry {
   customSpec?: string;
 }
 
-export type PaymentMethod = 'COD' | 'BANK_TRANSFER' | 'CARD';
+export type PaymentMethod = 'COD' | 'BANK_TRANSFER';
+
+export type PaymentStatus = 'UNPAID' | 'PAID' | 'COD_PENDING' | 'REFUNDED';
 
 export type OrderStatus =
   | 'CONFIRMED'
@@ -62,6 +64,20 @@ export type OrderStatus =
   | 'SHIPPING'
   | 'DELIVERED'
   | 'CANCELLED';
+
+export type AfterSalesType = 'EXCHANGE' | 'RETURN_REFUND';
+export type AfterSalesStatus = 'REQUESTED' | 'APPROVED' | 'COMPLETED' | 'REJECTED';
+
+export interface OrderAfterSalesRequest {
+  type: AfterSalesType;
+  reason: string;
+  exchangeChoice?: string;
+  refundBankInfo?: string;
+  status: AfterSalesStatus;
+  requestedAtIso: string;
+  resolvedAtIso?: string;
+  adminResponse?: string;
+}
 
 export interface OrderLineItem {
   productId: string;
@@ -89,8 +105,18 @@ export interface OrderRecord {
   customerPhone: string;
   shippingAddress: string;
   city: string;
+  shippingProvinceId?: number;
+  shippingDistrictId?: number;
+  shippingWardCode?: string;
+  shippingDistrictName?: string;
+  shippingWardName?: string;
   note?: string;
   paymentMethod: PaymentMethod;
+  paymentStatus?: PaymentStatus;
+  paidAmount?: number;
+  paidAtIso?: string;
+  paymentGateway?: string;
+  paymentReferenceCode?: string;
   voucherCode?: string;
   subtotal: number;
   discountAmount: number;
@@ -99,8 +125,10 @@ export interface OrderRecord {
   status: OrderStatus;
   trackingCode?: string;
   carrier?: string;
+  expectedDeliveryIso?: string;
   adminNote?: string;
   vatInfo?: VatInvoiceInfo;
+  afterSalesRequest?: OrderAfterSalesRequest;
   items: OrderLineItem[];
   createdAtIso: string;
 }
@@ -109,11 +137,16 @@ export interface OrderTrackingRecord {
   orderCode: string;
   phoneLast4: string;
   status: OrderStatus;
+  paymentMethod?: PaymentMethod;
+  paymentStatus?: PaymentStatus;
   city: string;
   itemCount: number;
   totalAmount: number;
   carrier?: string;
   trackingCode?: string;
+  expectedDeliveryIso?: string;
+  afterSalesType?: AfterSalesType;
+  afterSalesStatus?: AfterSalesStatus;
   createdAtIso: string;
   updatedAtIso: string;
 }

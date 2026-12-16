@@ -557,7 +557,7 @@ export function ProductDetailModal({
 
             <div className="mt-6 pt-4 border-t border-[#DCDCD6] text-xs text-[#5A5A54] space-y-1">
               <p>Miễn phí giao hàng toàn quốc cho đơn từ 3.000.000₫</p>
-              <p>Hỗ trợ thanh toán COD, chuyển khoản VietQR &amp; Thẻ</p>
+              <p>Hỗ trợ thanh toán COD &amp; chuyển khoản VietinBank VietQR</p>
             </div>
           </div>
         </div>
