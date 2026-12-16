@@ -1,0 +1,262 @@
+import { doc, getDoc } from 'firebase/firestore';
+import { PackageSearch, Truck, X } from 'lucide-react';
+import { useState } from 'react';
+import { db } from '../lib/firebase';
+import { formatDateTime, formatVnd } from '../lib/format';
+import type { OrderRecord, OrderStatus, OrderTrackingRecord } from '../types/store';
+
+interface OrderTrackingModalProps {
+  open: boolean;
+  localOrders: OrderRecord[];
+  onClose: () => void;
+}
+
+const ORDER_STEPS: OrderStatus[] = ['CONFIRMED', 'PREPARING', 'SHIPPING', 'DELIVERED'];
+
+const STATUS_LABELS: Record<OrderStatus, string> = {
+  CONFIRMED: 'Đã xác nhận đơn',
+  PREPARING: 'Xưởng đang đóng kiện',
+  SHIPPING: 'Đang giao hàng',
+  DELIVERED: 'Đã giao thành công',
+  CANCELLED: 'Đơn đã hủy',
+};
+
+export function OrderTrackingModal({
+  open,
+  localOrders,
+  onClose,
+}: OrderTrackingModalProps) {
+  const [orderCode, setOrderCode] = useState('');
+  const [phoneInput, setPhoneInput] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [result, setResult] = useState<OrderTrackingRecord | null>(null);
+
+  if (!open) return null;
+
+  const handleLookup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanCode = orderCode.trim().toUpperCase().replace(/^#/, '');
+    const digits = phoneInput.replace(/\D/g, '');
+    const last4 = digits.slice(-4);
+
+    if (cleanCode.length < 4 || last4.length < 4) {
+      setErrorMsg('Vui lòng nhập mã đơn hàng (VD: HS-261215-1234) và tối thiểu 4 số cuối điện thoại.');
+      setResult(null);
+      return;
+    }
+
+    setSearching(true);
+    setErrorMsg(null);
+    setResult(null);
+
+    try {
+      // 1. Check local session orders first (works for guest orders too)
+      const localMatch = localOrders.find(
+        (o) =>
+          o.orderCode.toUpperCase() === cleanCode &&
+          o.customerPhone.replace(/\D/g, '').endsWith(last4),
+      );
+      if (localMatch) {
+        setResult({
+          orderCode: localMatch.orderCode,
+          phoneLast4: last4,
+          status: localMatch.status,
+          city: localMatch.city,
+          itemCount: localMatch.items.reduce((s, i) => s + i.quantity, 0),
+          totalAmount: localMatch.totalAmount,
+          carrier: localMatch.carrier,
+          trackingCode: localMatch.trackingCode,
+          createdAtIso: localMatch.createdAtIso,
+          updatedAtIso: localMatch.createdAtIso,
+        });
+        setSearching(false);
+        return;
+      }
+
+      // 2. Lookup exact non-PII tracking document in Firestore
+      const snap = await getDoc(doc(db, 'order_tracking', cleanCode));
+      if (!snap.exists()) {
+        setErrorMsg(`Không tìm thấy đơn hàng #${cleanCode} trên hệ thống.`);
+        return;
+      }
+      const data = snap.data();
+      if (String(data.phoneLast4 || '') !== last4) {
+        setErrorMsg('4 số cuối điện thoại không khớp với mã đơn hàng này.');
+        return;
+      }
+
+      const toIso = (val: unknown) => {
+        if (val && typeof val === 'object' && 'toDate' in val) {
+          return (val as { toDate: () => Date }).toDate().toISOString();
+        }
+        return new Date().toISOString();
+      };
+
+      setResult({
+        orderCode: String(data.orderCode),
+        phoneLast4: String(data.phoneLast4),
+        status: data.status as OrderStatus,
+        city: String(data.city || ''),
+        itemCount: Number(data.itemCount || 1),
+        totalAmount: Number(data.totalAmount || 0),
+        carrier: data.carrier ? String(data.carrier) : undefined,
+        trackingCode: data.trackingCode ? String(data.trackingCode) : undefined,
+        createdAtIso: toIso(data.createdAt),
+        updatedAtIso: toIso(data.updatedAt),
+      });
+    } catch {
+      setErrorMsg('Không thể tra cứu lúc này. Vui lòng kiểm tra mã đơn và thử lại.');
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const activeIdx = result ? ORDER_STEPS.indexOf(result.status) : -1;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-[#141413]/55 backdrop-blur-xs overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Tra cứu đơn hàng"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="mx-auto max-w-2xl my-6 sm:my-14 bg-[#F4F4F1] border border-[#DCDCD6] shadow-2xl">
+        <div className="px-6 py-4 bg-white border-b border-[#DCDCD6] flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <PackageSearch className="w-5 h-5 text-[#1B43D6]" />
+            <h2 className="font-display text-2xl font-semibold text-[#141413]">
+              Tra cứu tiến độ đơn hàng
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng tra cứu"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center border border-[#DCDCD6] hover:border-[#141413] cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-6 sm:p-8 bg-white space-y-6">
+          <form onSubmit={handleLookup} className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+            <div className="sm:col-span-5">
+              <label className="block text-xs font-medium text-[#5A5A54] mb-1">
+                Mã đơn hàng *
+              </label>
+              <input
+                type="text"
+                required
+                value={orderCode}
+                onChange={(e) => setOrderCode(e.target.value.toUpperCase())}
+                placeholder="VD: HS-261215-4821"
+                className="w-full h-11 px-3 border border-[#DCDCD6] text-sm font-mono-tabular uppercase focus:outline-none focus:border-[#141413]"
+              />
+            </div>
+            <div className="sm:col-span-4">
+              <label className="block text-xs font-medium text-[#5A5A54] mb-1">
+                SĐT hoặc 4 số cuối *
+              </label>
+              <input
+                type="tel"
+                required
+                value={phoneInput}
+                onChange={(e) => setPhoneInput(e.target.value)}
+                placeholder="VD: 8829"
+                className="w-full h-11 px-3 border border-[#DCDCD6] text-sm font-mono-tabular focus:outline-none focus:border-[#141413]"
+              />
+            </div>
+            <div className="sm:col-span-3 flex items-end">
+              <button
+                type="submit"
+                disabled={searching}
+                className="w-full h-11 bg-[#141413] text-white text-xs font-medium hover:bg-[#1B43D6] transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {searching ? 'Đang tìm...' : 'Tra cứu'}
+              </button>
+            </div>
+          </form>
+
+          {errorMsg && (
+            <div className="p-4 border border-red-200 bg-red-50/60 text-xs text-red-800">
+              {errorMsg}
+            </div>
+          )}
+
+          {result && (
+            <div className="border border-[#141413] bg-[#F9F9F7] p-6 space-y-5">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#DCDCD6] pb-4">
+                <div>
+                  <p className="font-mono-tabular text-xs text-[#5A5A54]">
+                    Đặt lúc {formatDateTime(result.createdAtIso)} · {result.city}
+                  </p>
+                  <h3 className="mt-1 font-mono-tabular text-xl font-semibold text-[#141413]">
+                    #{result.orderCode}
+                  </h3>
+                </div>
+                <div className="text-right">
+                  <span
+                    className={`text-xs font-semibold ${
+                      result.status === 'CANCELLED' ? 'text-red-700' : 'text-[#1B43D6]'
+                    }`}
+                  >
+                    {STATUS_LABELS[result.status]}
+                  </span>
+                  <p className="mt-1 font-mono-tabular text-sm font-semibold text-[#141413]">
+                    {result.itemCount} sản phẩm · {formatVnd(result.totalAmount)}
+                  </p>
+                </div>
+              </div>
+
+              {result.status !== 'CANCELLED' && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  {ORDER_STEPS.map((st, idx) => (
+                    <div key={st} className="space-y-2">
+                      <div
+                        className={`h-1.5 ${
+                          idx <= activeIdx ? 'bg-[#1B43D6]' : 'bg-[#DCDCD6]'
+                        }`}
+                      />
+                      <p
+                        className={
+                          idx <= activeIdx ? 'text-[#141413] font-medium' : 'text-[#8A8A82]'
+                        }
+                      >
+                        {STATUS_LABELS[st]}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {(result.carrier || result.trackingCode) && (
+                <div className="p-3.5 bg-white border border-[#DCDCD6] flex items-center gap-3 text-xs">
+                  <Truck className="w-4 h-4 text-[#1B43D6] shrink-0" />
+                  <div>
+                    <span className="text-[#5A5A54]">Đơn vị giao hàng: </span>
+                    <strong className="text-[#141413]">
+                      {result.carrier || 'Xưởng HIÊN điều phối'}
+                    </strong>
+                    {result.trackingCode && (
+                      <>
+                        <span className="mx-2 text-[#8A8A82]">·</span>
+                        <span className="text-[#5A5A54]">Mã vận đơn: </span>
+                        <strong className="font-mono-tabular text-[#1B43D6]">
+                          {result.trackingCode}
+                        </strong>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

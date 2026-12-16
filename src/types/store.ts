@@ -1,0 +1,176 @@
+export type ProductCategory =
+  | 'Tất cả'
+  | 'Đèn kiến trúc'
+  | 'Gốm thủ công'
+  | 'Nội thất gỗ'
+  | 'Vật phẩm bàn trà';
+
+export interface ProductVariant {
+  id: string;
+  label: string;
+  material: string;
+  swatchHex: string;
+  priceDelta: number;
+  stock: number;
+  image?: string;
+}
+
+export interface ProductSpec {
+  label: string;
+  value: string;
+}
+
+export interface Product {
+  id: string;
+  sku: string;
+  name: string;
+  subtitle: string;
+  category: Exclude<ProductCategory, 'Tất cả'>;
+  price: number;
+  compareAtPrice?: number;
+  image?: string;
+  blueprintCode?: 'ARCH-07' | 'ARCH-08';
+  editionNote?: string;
+  active?: boolean;
+  featuredRank: number;
+  materials: string[];
+  dimensions: string;
+  weight: string;
+  leadTime: string;
+  careGuide: string;
+  description: string;
+  craftStory: string;
+  variants: ProductVariant[];
+  specs: ProductSpec[];
+  baseRating: number;
+  baseReviewCount: number;
+}
+
+export interface CartEntry {
+  id: string;
+  productId: string;
+  variantId: string;
+  quantity: number;
+  customSpec?: string;
+}
+
+export type PaymentMethod = 'COD' | 'BANK_TRANSFER' | 'CARD';
+
+export type OrderStatus =
+  | 'CONFIRMED'
+  | 'PREPARING'
+  | 'SHIPPING'
+  | 'DELIVERED'
+  | 'CANCELLED';
+
+export interface OrderLineItem {
+  productId: string;
+  sku: string;
+  name: string;
+  variantId: string;
+  variantLabel: string;
+  unitPrice: number;
+  quantity: number;
+  image?: string;
+  customSpec?: string;
+}
+
+export interface VatInvoiceInfo {
+  companyName: string;
+  taxId: string;
+  email: string;
+}
+
+export interface OrderRecord {
+  id: string;
+  userId: string;
+  orderCode: string;
+  customerName: string;
+  customerPhone: string;
+  shippingAddress: string;
+  city: string;
+  note?: string;
+  paymentMethod: PaymentMethod;
+  voucherCode?: string;
+  subtotal: number;
+  discountAmount: number;
+  shippingFee: number;
+  totalAmount: number;
+  status: OrderStatus;
+  trackingCode?: string;
+  carrier?: string;
+  adminNote?: string;
+  vatInfo?: VatInvoiceInfo;
+  items: OrderLineItem[];
+  createdAtIso: string;
+}
+
+export interface OrderTrackingRecord {
+  orderCode: string;
+  phoneLast4: string;
+  status: OrderStatus;
+  city: string;
+  itemCount: number;
+  totalAmount: number;
+  carrier?: string;
+  trackingCode?: string;
+  createdAtIso: string;
+  updatedAtIso: string;
+}
+
+export interface ProductReview {
+  id: string;
+  productId: string;
+  userId: string;
+  authorName: string;
+  variantLabel?: string;
+  rating: number;
+  title: string;
+  comment: string;
+  verifiedPurchase: boolean;
+  createdAtIso: string;
+}
+
+export interface UserProfileData {
+  uid: string;
+  displayName: string;
+  email: string;
+  phone: string;
+  defaultAddress: string;
+  defaultCity: string;
+  wishlist: string[];
+}
+
+export interface AuthErrorState {
+  code: string;
+  message: string;
+  domain: string;
+}
+
+export interface VoucherRecord {
+  code: string;
+  label: string;
+  type: 'percent' | 'fixed' | 'shipping';
+  value: number;
+  minSubtotal: number;
+  maxUses: number;
+  usedCount: number;
+  active: boolean;
+}
+
+export type InquiryType = 'NEWSLETTER' | 'RESTOCK_ALERT' | 'BESPOKE';
+export type InquiryStatus = 'NEW' | 'CONTACTED' | 'RESOLVED';
+
+export interface InquiryRecord {
+  id: string;
+  type: InquiryType;
+  email: string;
+  name?: string;
+  phone?: string;
+  productId?: string;
+  productName?: string;
+  variantLabel?: string;
+  message?: string;
+  status: InquiryStatus;
+  createdAtIso: string;
+}

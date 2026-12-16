@@ -1,0 +1,6 @@
+{
+  "name": "HIÊN STUDIO",
+  "description": "Cửa hàng trực tuyến chuyên đèn kiến trúc, gốm nung thủ công, nội thất gỗ hun khói và vật phẩm không gian sống đương đại.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
