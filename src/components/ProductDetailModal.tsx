@@ -1,5 +1,5 @@
 import { BellRing, Check, GitCompare, Heart, Minus, Plus, Star, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatShortDate, formatVnd } from '../lib/format';
 import type { Product, ProductReview } from '../types/store';
 import { ProductVisual } from './ProductVisual';
@@ -59,6 +59,7 @@ export function ProductDetailModal({
   const [selectedVariantId, setSelectedVariantId] = useState<string>('');
   const [quantity, setQuantity] = useState(1);
   const [activeTab, setActiveTab] = useState<'specs' | 'craft' | 'care'>('specs');
+  const backdropMouseDownRef = useRef(false);
 
   // Custom Configurator state
   const [lightTemp, setLightTemp] = useState<'2700K' | '3000K'>('2700K');
@@ -196,8 +197,12 @@ export function ProductDetailModal({
       role="dialog"
       aria-modal="true"
       aria-label={product.name}
+      onMouseDown={(e) => {
+        backdropMouseDownRef.current = e.target === e.currentTarget;
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (backdropMouseDownRef.current && e.target === e.currentTarget) onClose();
+        backdropMouseDownRef.current = false;
       }}
     >
       <div className="mx-auto max-w-[1200px] my-4 sm:my-10 bg-[#F4F4F1] border border-[#DCDCD6] shadow-2xl">

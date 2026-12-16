@@ -17,7 +17,7 @@ import {
   Truck,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { formatDateTime, formatShortDate, formatVnd } from '../lib/format';
 import type {
@@ -166,6 +166,7 @@ export function AdminPage({
   const [orderActionNotices, setOrderActionNotices] = useState<Record<string, string>>({});
   const [printOrder, setPrintOrder] = useState<OrderRecord | null>(null);
   const [copiedDomain, setCopiedDomain] = useState(false);
+  const printBackdropMouseDownRef = useRef(false);
 
   // Server Integration Status & SePay Ledger
   const [integrationStatus, setIntegrationStatus] = useState<{
@@ -2222,8 +2223,14 @@ export function AdminPage({
           role="dialog"
           aria-modal="true"
           aria-label="Hóa đơn đơn hàng"
+          onMouseDown={(e) => {
+            printBackdropMouseDownRef.current = e.target === e.currentTarget;
+          }}
           onClick={(e) => {
-            if (e.target === e.currentTarget) setPrintOrder(null);
+            if (printBackdropMouseDownRef.current && e.target === e.currentTarget) {
+              setPrintOrder(null);
+            }
+            printBackdropMouseDownRef.current = false;
           }}
         >
           <div className="mx-auto max-w-2xl bg-white border border-[#141413] p-8 space-y-6 print:border-0 print:max-w-none">

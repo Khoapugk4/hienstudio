@@ -8,7 +8,7 @@ import {
   Truck,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   evaluateVoucher,
   FREE_SHIPPING_THRESHOLD,
@@ -216,6 +216,7 @@ export function CheckoutModal({
   const [checkingPayment, setCheckingPayment] = useState(false);
   const [sepayConfigured, setSepayConfigured] = useState(false);
   const [paymentCheckNotice, setPaymentCheckNotice] = useState<string | null>(null);
+  const backdropMouseDownRef = useRef(false);
 
   useEffect(() => {
     if (!open) return;
@@ -634,8 +635,12 @@ export function CheckoutModal({
       role="dialog"
       aria-modal="true"
       aria-label="Thanh toán đơn hàng"
+      onMouseDown={(e) => {
+        backdropMouseDownRef.current = e.target === e.currentTarget;
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (backdropMouseDownRef.current && e.target === e.currentTarget) onClose();
+        backdropMouseDownRef.current = false;
       }}
     >
       <div className="mx-auto max-w-[1000px] my-4 sm:my-10 bg-[#F4F4F1] border border-[#DCDCD6] shadow-2xl">

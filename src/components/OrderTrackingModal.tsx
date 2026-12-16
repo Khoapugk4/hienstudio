@@ -1,6 +1,6 @@
 import { doc, getDoc } from 'firebase/firestore';
 import { Loader2, PackageSearch, RefreshCw, RotateCcw, ShieldCheck, Truck, X } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { db } from '../lib/firebase';
 import { formatDateTime, formatVnd } from '../lib/format';
 import type {
@@ -98,6 +98,7 @@ export function OrderTrackingModal({
   const [result, setResult] = useState<OrderTrackingRecord | null>(null);
   const [ghnDetail, setGhnDetail] = useState<GhnLiveDetail | null>(null);
   const [loadingGhn, setLoadingGhn] = useState(false);
+  const backdropMouseDownRef = useRef(false);
 
   const fetchGhnDetail = useCallback(async (trackingCode: string) => {
     if (!trackingCode) {
@@ -282,8 +283,12 @@ export function OrderTrackingModal({
       role="dialog"
       aria-modal="true"
       aria-label="Tra cứu đơn hàng"
+      onMouseDown={(e) => {
+        backdropMouseDownRef.current = e.target === e.currentTarget;
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (backdropMouseDownRef.current && e.target === e.currentTarget) onClose();
+        backdropMouseDownRef.current = false;
       }}
     >
       <div className="mx-auto max-w-2xl my-6 sm:my-14 bg-[#F4F4F1] border border-[#DCDCD6] shadow-2xl">

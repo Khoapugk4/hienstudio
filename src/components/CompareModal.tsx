@@ -1,4 +1,5 @@
 import { Trash2, X } from 'lucide-react';
+import { useRef } from 'react';
 import { formatVnd } from '../lib/format';
 import type { Product } from '../types/store';
 import { ProductVisual } from './ProductVisual';
@@ -24,6 +25,7 @@ export function CompareModal({
   onAddToCart,
   onOpenDetail,
 }: CompareModalProps) {
+  const backdropMouseDownRef = useRef(false);
   if (!open) return null;
 
   const products = compareIds
@@ -36,8 +38,12 @@ export function CompareModal({
       role="dialog"
       aria-modal="true"
       aria-label="So sánh sản phẩm"
+      onMouseDown={(e) => {
+        backdropMouseDownRef.current = e.target === e.currentTarget;
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (backdropMouseDownRef.current && e.target === e.currentTarget) onClose();
+        backdropMouseDownRef.current = false;
       }}
     >
       <div className="mx-auto max-w-[1160px] my-4 sm:my-10 bg-white border border-[#DCDCD6] shadow-2xl">

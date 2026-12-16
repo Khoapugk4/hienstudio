@@ -1,5 +1,5 @@
 import { Minus, Plus, Trash2, X } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   evaluateVoucher,
   FREE_SHIPPING_THRESHOLD,
@@ -41,6 +41,7 @@ export function CartDrawer({
 }: CartDrawerProps) {
   const [voucherInput, setVoucherInput] = useState(appliedVoucher);
   const [voucherNotice, setVoucherNotice] = useState<string | null>(null);
+  const backdropMouseDownRef = useRef(false);
 
   if (!open) return null;
 
@@ -106,8 +107,12 @@ export function CartDrawer({
       role="dialog"
       aria-modal="true"
       aria-label="Giỏ hàng"
+      onMouseDown={(e) => {
+        backdropMouseDownRef.current = e.target === e.currentTarget;
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (backdropMouseDownRef.current && e.target === e.currentTarget) onClose();
+        backdropMouseDownRef.current = false;
       }}
     >
       <div className="w-full max-w-lg bg-[#F4F4F1] h-full flex flex-col border-l border-[#DCDCD6] shadow-2xl">

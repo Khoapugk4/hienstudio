@@ -14,7 +14,7 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { formatDateTime, formatShortDate, formatVnd } from '../lib/format';
 import type {
@@ -175,6 +175,7 @@ export function AccountModal({
   const [afterSalesRefundBank, setAfterSalesRefundBank] = useState('');
   const [submittingAfterSales, setSubmittingAfterSales] = useState(false);
   const [afterSalesError, setAfterSalesError] = useState<string | null>(null);
+  const backdropMouseDownRef = useRef(false);
 
   useEffect(() => {
     if (open) {
@@ -386,8 +387,12 @@ export function AccountModal({
       role="dialog"
       aria-modal="true"
       aria-label="Tài khoản và đơn hàng"
+      onMouseDown={(e) => {
+        backdropMouseDownRef.current = e.target === e.currentTarget;
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (backdropMouseDownRef.current && e.target === e.currentTarget) onClose();
+        backdropMouseDownRef.current = false;
       }}
     >
       <div className="mx-auto max-w-[1040px] my-4 sm:my-10 bg-[#F4F4F1] border border-[#DCDCD6] shadow-2xl">
