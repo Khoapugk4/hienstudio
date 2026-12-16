@@ -191,6 +191,7 @@ export function AdminPage({
   const [showSetupGuide, setShowSetupGuide] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [checkingConfig, setCheckingConfig] = useState(false);
+  const [configFetchError, setConfigFetchError] = useState<string | null>(null);
   const [showLedger, setShowLedger] = useState(false);
   const [ledgerTransactions, setLedgerTransactions] = useState<LedgerEntry[]>([]);
   const [loadingLedger, setLoadingLedger] = useState(false);
@@ -267,9 +268,16 @@ export function AdminPage({
 
   const fetchIntegrationStatus = useCallback(async () => {
     setCheckingConfig(true);
+    setConfigFetchError(null);
     try {
       const r = await fetch('/api/config/status');
-      if (!r.ok) return;
+      if (!r.ok) {
+        setConfigFetchError(
+          `Máy chủ API (/api/config/status) phản hồi lỗi HTTP ${r.status}. Nếu đang dùng Vercel, hãy kiểm tra lại deployment hoặc Runtime Logs trên Vercel.`,
+        );
+        setShowSetupGuide(true);
+        return;
+      }
       const data = (await r.json()) as {
         sepayConfigured?: boolean;
         sepayApiConfigured?: boolean;
@@ -295,7 +303,10 @@ export function AdminPage({
         setShowSetupGuide(true);
       }
     } catch {
-      // Ignore transient network errors
+      setConfigFetchError(
+        'Không thể kết nối tới /api/config/status trên máy chủ. Vui lòng kiểm tra lại cấu hình triển khai.',
+      );
+      setShowSetupGuide(true);
     } finally {
       setCheckingConfig(false);
     }
@@ -927,6 +938,12 @@ export function AdminPage({
                       <span>Kiểm tra lại kết nối</span>
                     </button>
                   </div>
+
+                  {configFetchError && (
+                    <div className="p-3 bg-red-50 border border-red-300 text-red-900 text-xs">
+                      {configFetchError}
+                    </div>
+                  )}
 
                   <div className="p-3.5 bg-[#F4F4F1] border border-[#DCDCD6] space-y-2">
                     <p className="font-semibold text-[#141413]">

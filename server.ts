@@ -1,6 +1,7 @@
+import 'dotenv/config';
 import path from 'node:path';
 import express from 'express';
-import { createApiApp } from './server/apiApp';
+import { createApiApp } from './api/index.js';
 
 const PORT = 3000;
 
