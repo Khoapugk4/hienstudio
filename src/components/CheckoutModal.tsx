@@ -428,7 +428,7 @@ export function CheckoutModal({
       }
       try {
         const res = await fetch(
-          `/api/payments/${encodeURIComponent(confirmedOrder.orderCode)}/status`,
+          `/api/payments/${encodeURIComponent(confirmedOrder.orderCode)}/status${manual ? '?force=1' : ''}`,
         );
         if (!res.ok) return;
         const data = (await res.json()) as {

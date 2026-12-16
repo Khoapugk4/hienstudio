@@ -171,6 +171,7 @@ export function AdminPage({
   // Server Integration Status & SePay Ledger
   const [integrationStatus, setIntegrationStatus] = useState<{
     sepayConfigured: boolean;
+    sepayApiConfigured: boolean;
     sepayAccountNumber: string;
     ghnConfigured: boolean;
     ghnEnv: string;
@@ -179,6 +180,7 @@ export function AdminPage({
     appUrl: string;
   }>({
     sepayConfigured: false,
+    sepayApiConfigured: false,
     sepayAccountNumber: '103606120468',
     ghnConfigured: false,
     ghnEnv: 'production',
@@ -270,6 +272,7 @@ export function AdminPage({
       if (!r.ok) return;
       const data = (await r.json()) as {
         sepayConfigured?: boolean;
+        sepayApiConfigured?: boolean;
         sepayAccountNumber?: string;
         ghnConfigured?: boolean;
         ghnEnv?: string;
@@ -279,6 +282,7 @@ export function AdminPage({
       };
       const next = {
         sepayConfigured: Boolean(data.sepayConfigured),
+        sepayApiConfigured: Boolean(data.sepayApiConfigured),
         sepayAccountNumber: data.sepayAccountNumber || '103606120468',
         ghnConfigured: Boolean(data.ghnConfigured),
         ghnEnv: data.ghnEnv || 'production',
@@ -951,7 +955,7 @@ export function AdminPage({
                       </button>
                     </div>
                     <p className="text-[#5A5A54]">
-                      Kiểu xác thực trên SePay chọn: <strong>API Key</strong> (Header <code className="font-mono-tabular">Authorization: Apikey ...</code>), sự kiện nhận: <strong>Tiền vào</strong>.
+                      Hỗ trợ cả <strong>API Key</strong> và <strong>HMAC-SHA256</strong>, sự kiện nhận chọn <strong>Tiền vào</strong> (chỉ giữ 1 webhook). Nếu chạy trên Vercel (<code className="font-mono-tabular">*.vercel.app</code>), cần nhập các biến dưới đây vào <strong>Vercel → Settings → Environment Variables</strong> rồi Redeploy; không dùng URL xem trước <code className="font-mono-tabular">ais-dev-...</code> vì bị chặn đăng nhập Google (lỗi 302).
                     </p>
                   </div>
 
@@ -961,8 +965,15 @@ export function AdminPage({
                         key: 'SEPAY_WEBHOOK_API_KEY',
                         required: true,
                         ok: integrationStatus.sepayConfigured,
-                        title: 'Khóa API Webhook SePay',
-                        desc: 'Lấy trong My.SePay.vn khi tạo Webhook (chuỗi API Key bí mật bạn tự đặt hoặc hệ thống SePay cấp).',
+                        title: 'Khóa bí mật Webhook SePay (API Key hoặc HMAC Secret)',
+                        desc: 'Lấy trong My.SePay.vn → Tích hợp Webhooks → Bảo mật (dùng chung cho cả kiểu API Key lẫn HMAC-SHA256).',
+                      },
+                      {
+                        key: 'SEPAY_API_TOKEN',
+                        required: false,
+                        ok: integrationStatus.sepayApiConfigured,
+                        title: 'API Token SePay (Đồng bộ giao dịch trực tiếp)',
+                        desc: 'Lấy tại My.SePay.vn → Cấu hình công ty → API Access. Giúp Vercel/máy chủ tự đối soát tiền vào trực tiếp mà không phụ thuộc cache đĩa.',
                       },
                       {
                         key: 'GHN_TOKEN',
