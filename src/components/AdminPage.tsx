@@ -171,6 +171,7 @@ export function AdminPage({
   // Server Integration Status & SePay Ledger
   const [integrationStatus, setIntegrationStatus] = useState<{
     sepayConfigured: boolean;
+    sepayWebhookConfigured: boolean;
     sepayApiConfigured: boolean;
     sepayAccountNumber: string;
     ghnConfigured: boolean;
@@ -178,8 +179,18 @@ export function AdminPage({
     fromDistrictId: number;
     fromWardCode: string;
     appUrl: string;
+    runtime: string;
+    vercelEnv: string;
+    sepayEnvKeyCount: number;
+    matchedKeys: {
+      sepayWebhookKey: string | null;
+      sepayApiKey: string | null;
+      ghnTokenKey: string | null;
+      ghnShopIdKey: string | null;
+    };
   }>({
     sepayConfigured: false,
+    sepayWebhookConfigured: false,
     sepayApiConfigured: false,
     sepayAccountNumber: '103606120468',
     ghnConfigured: false,
@@ -187,11 +198,25 @@ export function AdminPage({
     fromDistrictId: 1463,
     fromWardCode: '21806',
     appUrl: '',
+    runtime: 'node',
+    vercelEnv: '',
+    sepayEnvKeyCount: 0,
+    matchedKeys: {
+      sepayWebhookKey: null,
+      sepayApiKey: null,
+      ghnTokenKey: null,
+      ghnShopIdKey: null,
+    },
   });
   const [showSetupGuide, setShowSetupGuide] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [checkingConfig, setCheckingConfig] = useState(false);
   const [configFetchError, setConfigFetchError] = useState<string | null>(null);
+  const [testingSepayApi, setTestingSepayApi] = useState(false);
+  const [sepayTestResult, setSepayTestResult] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
   const [showLedger, setShowLedger] = useState(false);
   const [ledgerTransactions, setLedgerTransactions] = useState<LedgerEntry[]>([]);
   const [loadingLedger, setLoadingLedger] = useState(false);
@@ -280,6 +305,7 @@ export function AdminPage({
       }
       const data = (await r.json()) as {
         sepayConfigured?: boolean;
+        sepayWebhookConfigured?: boolean;
         sepayApiConfigured?: boolean;
         sepayAccountNumber?: string;
         ghnConfigured?: boolean;
@@ -287,9 +313,19 @@ export function AdminPage({
         fromDistrictId?: number;
         fromWardCode?: string;
         appUrl?: string;
+        runtime?: string;
+        vercelEnv?: string;
+        sepayEnvKeyCount?: number;
+        matchedKeys?: {
+          sepayWebhookKey?: string | null;
+          sepayApiKey?: string | null;
+          ghnTokenKey?: string | null;
+          ghnShopIdKey?: string | null;
+        };
       };
       const next = {
         sepayConfigured: Boolean(data.sepayConfigured),
+        sepayWebhookConfigured: Boolean(data.sepayWebhookConfigured),
         sepayApiConfigured: Boolean(data.sepayApiConfigured),
         sepayAccountNumber: data.sepayAccountNumber || '103606120468',
         ghnConfigured: Boolean(data.ghnConfigured),
@@ -297,6 +333,15 @@ export function AdminPage({
         fromDistrictId: Number(data.fromDistrictId || 1463),
         fromWardCode: data.fromWardCode || '21806',
         appUrl: data.appUrl || '',
+        runtime: data.runtime || 'node',
+        vercelEnv: data.vercelEnv || '',
+        sepayEnvKeyCount: Number(data.sepayEnvKeyCount || 0),
+        matchedKeys: {
+          sepayWebhookKey: data.matchedKeys?.sepayWebhookKey || null,
+          sepayApiKey: data.matchedKeys?.sepayApiKey || null,
+          ghnTokenKey: data.matchedKeys?.ghnTokenKey || null,
+          ghnShopIdKey: data.matchedKeys?.ghnShopIdKey || null,
+        },
       };
       setIntegrationStatus(next);
       if (!next.sepayConfigured || !next.ghnConfigured) {
@@ -311,6 +356,44 @@ export function AdminPage({
       setCheckingConfig(false);
     }
   }, []);
+
+  const handleTestSepayApi = useCallback(async () => {
+    setTestingSepayApi(true);
+    setSepayTestResult(null);
+    try {
+      const token = await onGetAdminToken();
+      if (!token) {
+        setSepayTestResult({
+          ok: false,
+          message: 'Phiên đăng nhập Quản trị viên đã hết hạn. Vui lòng đăng nhập lại.',
+        });
+        return;
+      }
+      const resp = await fetch('/api/payments/test-sepay', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!resp.ok) {
+        setSepayTestResult({
+          ok: false,
+          message: `Máy chủ phản hồi lỗi HTTP ${resp.status} khi kiểm tra SePay API.`,
+        });
+        return;
+      }
+      const data = (await resp.json()) as { ok?: boolean; message?: string };
+      setSepayTestResult({
+        ok: Boolean(data.ok),
+        message: data.message || 'Đã hoàn tất kiểm tra kết nối SePay.',
+      });
+    } catch {
+      setSepayTestResult({
+        ok: false,
+        message: 'Không thể gọi API kiểm tra SePay từ trình duyệt.',
+      });
+    } finally {
+      setTestingSepayApi(false);
+    }
+  }, [onGetAdminToken]);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -928,16 +1011,68 @@ export function AdminPage({
                         Vì bảo mật, các khóa bí mật được lưu tại bảng <strong>Secrets (Cài đặt dự án)</strong> trên AI Studio chứ không nhập trực tiếp trên trình duyệt.
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      disabled={checkingConfig}
-                      onClick={() => void fetchIntegrationStatus()}
-                      className="h-8 px-3 border border-[#141413] hover:bg-[#141413] hover:text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                    >
-                      <RefreshCw className={`w-3 h-3 ${checkingConfig ? 'animate-spin' : ''}`} />
-                      <span>Kiểm tra lại kết nối</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={testingSepayApi}
+                        onClick={() => void handleTestSepayApi()}
+                        className="h-8 px-3 border border-[#1B43D6] text-[#1B43D6] hover:bg-[#1B43D6] hover:text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${testingSepayApi ? 'animate-spin' : ''}`} />
+                        <span>Kiểm tra SePay API trực tiếp</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={checkingConfig}
+                        onClick={() => void fetchIntegrationStatus()}
+                        className="h-8 px-3 border border-[#141413] hover:bg-[#141413] hover:text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${checkingConfig ? 'animate-spin' : ''}`} />
+                        <span>Kiểm tra lại kết nối</span>
+                      </button>
+                    </div>
                   </div>
+
+                  <div className="p-3 bg-[#F9F9F7] border border-[#DCDCD6] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <span className="text-[#5A5A54]">
+                      Môi trường máy chủ:{' '}
+                      <strong className="text-[#141413]">
+                        {integrationStatus.runtime === 'vercel'
+                          ? `Vercel (${integrationStatus.vercelEnv || 'production'})`
+                          : 'Node Express Server (AI Studio)'}
+                      </strong>
+                    </span>
+                    <span className="text-[#5A5A54]">
+                      Biến SePay máy chủ đang đọc được:{' '}
+                      <strong className={integrationStatus.sepayEnvKeyCount > 0 ? 'text-emerald-700' : 'text-amber-700'}>
+                        {integrationStatus.sepayEnvKeyCount} biến
+                      </strong>
+                      {integrationStatus.matchedKeys.sepayWebhookKey && (
+                        <> · Webhook: <code className="font-mono-tabular">{integrationStatus.matchedKeys.sepayWebhookKey}</code></>
+                      )}
+                      {integrationStatus.matchedKeys.sepayApiKey && (
+                        <> · API: <code className="font-mono-tabular">{integrationStatus.matchedKeys.sepayApiKey}</code></>
+                      )}
+                    </span>
+                  </div>
+
+                  {integrationStatus.runtime === 'vercel' && integrationStatus.sepayEnvKeyCount === 0 && (
+                    <div className="p-3 bg-amber-50 border border-amber-300 text-amber-950 text-xs leading-relaxed">
+                      Máy chủ Vercel ({integrationStatus.vercelEnv || 'production'}) hiện nhận được <strong>0 biến môi trường SePay</strong>. Bạn hãy kiểm tra trên <strong>Vercel → Project Settings → Environments → Production</strong> xem các biến đã được bấm <strong>Save</strong> đúng vào mục <strong>Production</strong> chưa, sau đó vào tab <strong>Deployments → ... → Redeploy</strong> (bỏ chọn <em>Use existing Build Cache</em> nếu có).
+                    </div>
+                  )}
+
+                  {sepayTestResult && (
+                    <div
+                      className={`p-3 border text-xs ${
+                        sepayTestResult.ok
+                          ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                          : 'bg-red-50 border-red-300 text-red-900'
+                      }`}
+                    >
+                      {sepayTestResult.message}
+                    </div>
+                  )}
 
                   {configFetchError && (
                     <div className="p-3 bg-red-50 border border-red-300 text-red-900 text-xs">
@@ -981,7 +1116,7 @@ export function AdminPage({
                       {
                         key: 'SEPAY_WEBHOOK_API_KEY',
                         required: true,
-                        ok: integrationStatus.sepayConfigured,
+                        ok: integrationStatus.sepayWebhookConfigured,
                         title: 'Khóa bí mật Webhook SePay (API Key hoặc HMAC Secret)',
                         desc: 'Lấy trong My.SePay.vn → Tích hợp Webhooks → Bảo mật (dùng chung cho cả kiểu API Key lẫn HMAC-SHA256).',
                       },

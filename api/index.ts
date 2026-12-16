@@ -15,6 +15,70 @@ function resolveWritableDataDir(): string {
   return path.resolve(process.cwd(), '.data');
 }
 
+function sanitizeEnvValue(raw: string | undefined): string {
+  if (!raw) return '';
+  let s = raw.trim();
+  if (
+    (s.startsWith('"') && s.endsWith('"') && s.length >= 2) ||
+    (s.startsWith("'") && s.endsWith("'") && s.length >= 2)
+  ) {
+    s = s.slice(1, -1).trim();
+  }
+  return s;
+}
+
+function readEnvWithAliases(...keys: string[]): { value: string; matchedKey: string | null } {
+  for (const key of keys) {
+    const cleaned = sanitizeEnvValue(process.env[key]);
+    if (cleaned) {
+      return { value: cleaned, matchedKey: key };
+    }
+  }
+  return { value: '', matchedKey: null };
+}
+
+function readAllUniqueEnvValues(...keys: string[]): string[] {
+  const seen = new Set<string>();
+  for (const key of keys) {
+    const cleaned = sanitizeEnvValue(process.env[key]);
+    if (cleaned) seen.add(cleaned);
+  }
+  return Array.from(seen);
+}
+
+const SEPAY_WEBHOOK_ENV_KEYS = [
+  'SEPAY_WEBHOOK_API_KEY',
+  'SEPAY_WEBHOOK_SECRET',
+  'SEPAY_SECRET_KEY',
+  'SEPAY_WEBHOOK_KEY',
+  'SEPAY_API_KEY',
+  'VITE_SEPAY_WEBHOOK_API_KEY',
+  'VITE_SEPAY_WEBHOOK_SECRET',
+];
+
+const SEPAY_API_TOKEN_ENV_KEYS = [
+  'SEPAY_API_TOKEN',
+  'SEPAY_TOKEN',
+  'SEPAY_ACCESS_TOKEN',
+  'VITE_SEPAY_API_TOKEN',
+  'VITE_SEPAY_TOKEN',
+];
+
+function getSePayRuntimeConfig() {
+  const webhook = readEnvWithAliases(...SEPAY_WEBHOOK_ENV_KEYS);
+  const apiToken = readEnvWithAliases(...SEPAY_API_TOKEN_ENV_KEYS);
+  const account = readEnvWithAliases('SEPAY_ACCOUNT_NUMBER', 'VITE_SEPAY_ACCOUNT_NUMBER');
+  return {
+    webhookSecrets: readAllUniqueEnvValues(...SEPAY_WEBHOOK_ENV_KEYS),
+    webhookMatchedKey: webhook.matchedKey,
+    apiToken: apiToken.value || webhook.value,
+    apiTokenMatchedKey: apiToken.matchedKey,
+    hasWebhookSecret: Boolean(webhook.value),
+    hasApiToken: Boolean(apiToken.value),
+    accountNumber: (account.value || '103606120468').replace(/\s+/g, ''),
+  };
+}
+
 const DATA_DIR = resolveWritableDataDir();
 const LEDGER_PATH = path.join(DATA_DIR, 'sepay-ledger.json');
 
@@ -279,11 +343,8 @@ const SEPAY_SYNC_COOLDOWN_MS = 2500;
 const SEPAY_FORCE_COOLDOWN_MS = 800;
 
 async function syncSePayTransactionsFromApi(force = false): Promise<void> {
-  const apiToken = (
-    process.env.SEPAY_API_TOKEN ||
-    process.env.SEPAY_WEBHOOK_API_KEY ||
-    ''
-  ).trim();
+  const sepayCfg = getSePayRuntimeConfig();
+  const apiToken = sepayCfg.apiToken;
   if (!apiToken) return;
 
   const now = Date.now();
@@ -375,13 +436,16 @@ async function syncSePayTransactionsFromApi(force = false): Promise<void> {
     if (items.length === 0) return;
 
     let mutated = false;
+    const normalizedExpectedAccount = expectedAccount.replace(/\s+/g, '');
     for (const tx of items) {
       if (!Number.isFinite(tx.amountIn) || tx.amountIn <= 0) continue;
+      const normalizedTxAccount = tx.accountNumber.replace(/\s+/g, '');
+      const normalizedTxVa = tx.va.replace(/\s+/g, '');
       if (
-        expectedAccount &&
-        tx.accountNumber &&
-        tx.accountNumber !== expectedAccount &&
-        tx.va !== expectedAccount
+        normalizedExpectedAccount &&
+        normalizedTxAccount &&
+        normalizedTxAccount !== normalizedExpectedAccount &&
+        normalizedTxVa !== normalizedExpectedAccount
       ) {
         continue;
       }
@@ -451,10 +515,12 @@ async function verifyAdminRequest(
 
 // GHN API Helpers & 6-hour Master Data Cache
 function getGhnConfig() {
-  const token = (process.env.GHN_TOKEN || '').trim();
-  const shopIdRaw = (process.env.GHN_SHOP_ID || '').trim();
+  const tokenRes = readEnvWithAliases('GHN_TOKEN', 'VITE_GHN_TOKEN');
+  const shopIdRes = readEnvWithAliases('GHN_SHOP_ID', 'VITE_GHN_SHOP_ID');
+  const token = tokenRes.value;
+  const shopIdRaw = shopIdRes.value;
   const shopId = Number.parseInt(shopIdRaw, 10);
-  const env = (process.env.GHN_ENV || 'production').trim().toLowerCase();
+  const env = (sanitizeEnvValue(process.env.GHN_ENV) || 'production').toLowerCase();
   const baseUrl =
     env === 'sandbox'
       ? 'https://dev-online-gateway.ghn.vn/shiip/public-api'
@@ -464,6 +530,8 @@ function getGhnConfig() {
   return {
     configured: Boolean(token && Number.isFinite(shopId) && shopId > 0),
     hasToken: Boolean(token),
+    tokenMatchedKey: tokenRes.matchedKey,
+    shopIdMatchedKey: shopIdRes.matchedKey,
     token,
     shopId: Number.isFinite(shopId) ? shopId : 0,
     env,
@@ -521,21 +589,32 @@ export function createApiApp(): Express {
   // 1. Public Integration Status (no secret values exposed)
   app.get('/api/config/status', (_req, res) => {
     const ghn = getGhnConfig();
-    const webhookConfigured = Boolean(
-      (process.env.SEPAY_WEBHOOK_API_KEY || process.env.SEPAY_WEBHOOK_SECRET || '').trim(),
-    );
-    const apiTokenConfigured = Boolean((process.env.SEPAY_API_TOKEN || '').trim());
+    const sepay = getSePayRuntimeConfig();
+    const sepayEnvKeyCount = Object.keys(process.env).filter(
+      (k) => k.toUpperCase().includes('SEPAY') && Boolean(sanitizeEnvValue(process.env[k])),
+    ).length;
+
     res.json({
-      sepayConfigured: webhookConfigured || apiTokenConfigured,
-      sepayWebhookConfigured: webhookConfigured,
-      sepayApiConfigured: apiTokenConfigured,
-      sepayAccountNumber: (process.env.SEPAY_ACCOUNT_NUMBER || '103606120468').trim(),
+      sepayConfigured: sepay.hasWebhookSecret || sepay.hasApiToken,
+      sepayWebhookConfigured: sepay.hasWebhookSecret,
+      sepayApiConfigured: sepay.hasApiToken,
+      sepayAccountNumber: sepay.accountNumber,
       ghnConfigured: ghn.configured,
       ghnEnv: ghn.env,
       fromDistrictId: ghn.fromDistrictId,
       fromWardCode: ghn.fromWardCode,
-      appUrl: (process.env.APP_URL || '').trim(),
+      appUrl: sanitizeEnvValue(process.env.APP_URL),
       webhookPath: '/api/webhooks/sepay',
+      runtime: process.env.VERCEL ? 'vercel' : 'node',
+      vercelEnv: sanitizeEnvValue(process.env.VERCEL_ENV),
+      vercelUrl: sanitizeEnvValue(process.env.VERCEL_URL),
+      sepayEnvKeyCount,
+      matchedKeys: {
+        sepayWebhookKey: sepay.webhookMatchedKey,
+        sepayApiKey: sepay.apiTokenMatchedKey,
+        ghnTokenKey: ghn.tokenMatchedKey,
+        ghnShopIdKey: ghn.shopIdMatchedKey,
+      },
     });
   });
 
@@ -558,10 +637,8 @@ export function createApiApp(): Express {
 
   // 3. SePay Webhook Receiver (Supports both API Key & HMAC-SHA256)
   app.post('/api/webhooks/sepay', (req, res) => {
-    const configuredSecrets = [
-      (process.env.SEPAY_WEBHOOK_API_KEY || '').trim(),
-      (process.env.SEPAY_WEBHOOK_SECRET || '').trim(),
-    ].filter(Boolean);
+    const sepay = getSePayRuntimeConfig();
+    const configuredSecrets = sepay.webhookSecrets;
 
     if (configuredSecrets.length === 0) {
       res.status(503).json({
@@ -647,37 +724,118 @@ export function createApiApp(): Express {
       await syncSePayTransactionsFromApi(forceSync);
       payment = ledger.transactionsByOrder[orderCode] || null;
     }
+    const sepay = getSePayRuntimeConfig();
     res.json({
       paid: Boolean(payment),
       payment,
-      sepayConfigured: Boolean(
-        (
-          process.env.SEPAY_API_TOKEN ||
-          process.env.SEPAY_WEBHOOK_API_KEY ||
-          process.env.SEPAY_WEBHOOK_SECRET ||
-          ''
-        ).trim(),
-      ),
+      sepayConfigured: sepay.hasWebhookSecret || sepay.hasApiToken,
     });
   });
 
   // 5. Admin Payment Ledger & Manual Reconciliation Fallback
   app.get('/api/payments/ledger', verifyAdminRequest, async (_req, res) => {
     await syncSePayTransactionsFromApi(true);
+    const sepay = getSePayRuntimeConfig();
     const transactions = Object.values(ledger.transactionsByOrder).sort(
       (a, b) => new Date(b.paidAtIso).getTime() - new Date(a.paidAtIso).getTime(),
     );
     res.json({
-      sepayConfigured: Boolean(
-        (
-          process.env.SEPAY_API_TOKEN ||
-          process.env.SEPAY_WEBHOOK_API_KEY ||
-          process.env.SEPAY_WEBHOOK_SECRET ||
-          ''
-        ).trim(),
-      ),
+      sepayConfigured: sepay.hasWebhookSecret || sepay.hasApiToken,
       transactions,
     });
+  });
+
+  // 5b. Admin Live SePay API Self-Test (does not expose token values)
+  app.post('/api/payments/test-sepay', verifyAdminRequest, async (_req, res) => {
+    const sepay = getSePayRuntimeConfig();
+    if (!sepay.hasApiToken) {
+      res.status(200).json({
+        ok: false,
+        webhookSecretPresent: sepay.hasWebhookSecret,
+        webhookMatchedKey: sepay.webhookMatchedKey,
+        apiTokenPresent: false,
+        apiMatchedKey: null,
+        httpStatus: 0,
+        transactionCount: 0,
+        message: process.env.VERCEL
+          ? `Máy chủ Vercel (${sanitizeEnvValue(process.env.VERCEL_ENV) || 'unknown'}) chưa nhận được biến SEPAY_API_TOKEN.`
+          : 'Máy chủ chưa có biến SEPAY_API_TOKEN.',
+      });
+      return;
+    }
+
+    try {
+      const v2Resp = await fetch(
+        'https://userapi.sepay.vn/v2/transactions?per_page=5&transfer_type=in',
+        {
+          headers: { Authorization: `Bearer ${sepay.apiToken}` },
+          signal: AbortSignal.timeout(7000),
+        },
+      );
+      if (v2Resp.ok) {
+        const json = (await v2Resp.json()) as {
+          status?: string;
+          data?: Array<Record<string, unknown>>;
+        };
+        if (json.status === 'success' && Array.isArray(json.data)) {
+          res.json({
+            ok: true,
+            webhookSecretPresent: sepay.hasWebhookSecret,
+            webhookMatchedKey: sepay.webhookMatchedKey,
+            apiTokenPresent: true,
+            apiMatchedKey: sepay.apiTokenMatchedKey,
+            httpStatus: v2Resp.status,
+            transactionCount: json.data.length,
+            message: `Kết nối SePay API v2 thành công · Đọc được ${json.data.length} giao dịch tiền vào gần nhất.`,
+          });
+          return;
+        }
+      }
+
+      const v1Resp = await fetch('https://my.sepay.vn/userapi/transactions/list?limit=5', {
+        headers: { Authorization: `Bearer ${sepay.apiToken}` },
+        signal: AbortSignal.timeout(7000),
+      });
+      if (v1Resp.ok) {
+        const v1Json = (await v1Resp.json()) as {
+          transactions?: Array<Record<string, unknown>>;
+        };
+        const count = Array.isArray(v1Json.transactions) ? v1Json.transactions.length : 0;
+        res.json({
+          ok: true,
+          webhookSecretPresent: sepay.hasWebhookSecret,
+          webhookMatchedKey: sepay.webhookMatchedKey,
+          apiTokenPresent: true,
+          apiMatchedKey: sepay.apiTokenMatchedKey,
+          httpStatus: v1Resp.status,
+          transactionCount: count,
+          message: `Kết nối SePay API thành công · Đọc được ${count} giao dịch gần nhất.`,
+        });
+        return;
+      }
+
+      res.json({
+        ok: false,
+        webhookSecretPresent: sepay.hasWebhookSecret,
+        webhookMatchedKey: sepay.webhookMatchedKey,
+        apiTokenPresent: true,
+        apiMatchedKey: sepay.apiTokenMatchedKey,
+        httpStatus: v2Resp.status || v1Resp.status,
+        transactionCount: 0,
+        message: `SePay từ chối API Token (HTTP ${v2Resp.status || v1Resp.status}). Vui lòng kiểm tra lại giá trị token lấy từ My.SePay.vn → API Access.`,
+      });
+    } catch {
+      res.json({
+        ok: false,
+        webhookSecretPresent: sepay.hasWebhookSecret,
+        webhookMatchedKey: sepay.webhookMatchedKey,
+        apiTokenPresent: true,
+        apiMatchedKey: sepay.apiTokenMatchedKey,
+        httpStatus: 502,
+        transactionCount: 0,
+        message: 'Không thể kết nối tới máy chủ SePay (timeout hoặc lỗi mạng).',
+      });
+    }
   });
 
   app.post('/api/payments/:orderCode/admin-confirm', verifyAdminRequest, (req, res) => {

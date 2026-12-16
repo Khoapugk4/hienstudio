@@ -821,7 +821,7 @@ export function CheckoutModal({
 
                 {!sepayConfigured && (
                   <p className="text-[11px] text-[#5A5A54]">
-                    Lưu ý vận hành: Máy chủ đang chờ cấu hình <code className="font-mono-tabular">SEPAY_WEBHOOK_API_KEY</code> để nhận webhook tự động; quản trị viên vẫn có thể đối soát thủ công từ Trang Quản Trị.
+                    Lưu ý vận hành: Máy chủ đang chờ cấu hình biến môi trường SePay để xác nhận tự động; quản trị viên vẫn có thể đối soát thủ công từ Trang Quản Trị.
                   </p>
                 )}
                 {paymentCheckNotice && (
