@@ -77,7 +77,6 @@ import type {
 
 const LS_CART_KEY = 'hien_studio_cart_v1';
 const LS_WISHLIST_KEY = 'hien_studio_wishlist_v1';
-const LS_RECENT_KEY = 'hien_studio_recent_v1';
 const LS_GUEST_ORDERS_KEY = 'hien_studio_guest_orders_v1';
 const LS_PENDING_REG_PREFIX = 'hien_pending_reg_';
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
@@ -154,9 +153,6 @@ export default function App() {
     readLocalJson<string[]>(LS_WISHLIST_KEY, []),
   );
   const [compareIds, setCompareIds] = useState<string[]>([]);
-  const [recentIds, setRecentIds] = useState<string[]>(() =>
-    readLocalJson<string[]>(LS_RECENT_KEY, []),
-  );
   const [guestOrders, setGuestOrders] = useState<OrderRecord[]>(() =>
     readLocalJson<OrderRecord[]>(LS_GUEST_ORDERS_KEY, []),
   );
@@ -176,7 +172,6 @@ export default function App() {
   // Cart & Promo State
   const [appliedVoucher, setAppliedVoucher] = useState('');
   const [shippingZone, setShippingZone] = useState<'urban' | 'province'>('urban');
-  const [promoBannerVisible, setPromoBannerVisible] = useState(true);
 
   // Modal / Drawer State
   const [activeProduct, setActiveProduct] = useState<{
@@ -220,10 +215,6 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(LS_WISHLIST_KEY, JSON.stringify(wishlist));
   }, [wishlist]);
-
-  useEffect(() => {
-    localStorage.setItem(LS_RECENT_KEY, JSON.stringify(recentIds));
-  }, [recentIds]);
 
   useEffect(() => {
     localStorage.setItem(LS_GUEST_ORDERS_KEY, JSON.stringify(guestOrders));
@@ -1073,7 +1064,6 @@ export default function App() {
 
   const handleOpenDetail = (product: Product, variantId?: string) => {
     setActiveProduct({ product, variantId });
-    setRecentIds((prev) => [product.id, ...prev.filter((id) => id !== product.id)].slice(0, 4));
   };
 
   const handleAddToCart = async (
@@ -1932,9 +1922,6 @@ export default function App() {
 
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const displayedOrders = user && isEmailVerified ? cloudOrders : guestOrders;
-  const recentProducts = recentIds
-    .map((id) => activeStoreProducts.find((p) => p.id === id))
-    .filter((p): p is Product => Boolean(p));
 
   const flagshipLamp = activeStoreProducts[0] ?? CATALOG_PRODUCTS[0];
 
@@ -1949,26 +1936,6 @@ export default function App() {
 
   return (
     <div id="top" className="min-h-screen flex flex-col bg-[#F4F4F1] text-[#141413]">
-      {/* Slim Dismissible Top Promotional Banner */}
-      {promoBannerVisible && pageMode === 'store' && (
-        <div className="bg-[#141413] text-[#F4F4F1] text-xs px-4 py-2 flex items-center justify-between gap-4">
-          <div className="mx-auto flex items-center gap-3 text-center">
-            <span>
-              Miễn phí vận chuyển toàn quốc cho đơn từ 3.000.000₫ · Nhập mã{' '}
-              <strong className="font-mono-tabular font-medium text-white">HIEN10</strong> giảm 10%
-            </span>
-          </div>
-          <button
-            type="button"
-            aria-label="Ẩn thông báo ưu đãi"
-            onClick={() => setPromoBannerVisible(false)}
-            className="text-[#A8A8A0] hover:text-white cursor-pointer shrink-0"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-
       {/* Top Navigation Bar */}
       <Header
         cartCount={cartCount}
@@ -2022,18 +1989,18 @@ export default function App() {
         ) : (
           <>
             {/* SECTION 1: Editorial Storefront Hero */}
-            <section className="mx-auto max-w-[1320px] px-4 sm:px-8 pt-8 pb-12 sm:pt-12 sm:pb-16">
+            <section className="mx-auto max-w-[1320px] px-4 sm:px-8 pt-8 pb-10 sm:pt-10 sm:pb-14">
               <div className="grid grid-cols-1 lg:grid-cols-12 border border-[#DCDCD6] bg-white items-stretch">
-                <div className="lg:col-span-5 p-8 sm:p-12 flex flex-col justify-between gap-8 border-b lg:border-b-0 lg:border-r border-[#DCDCD6]">
+                <div className="lg:col-span-5 p-8 sm:p-11 flex flex-col justify-between gap-8 border-b lg:border-b-0 lg:border-r border-[#DCDCD6]">
                   <div>
                     <p className="text-xs font-medium tracking-wider text-[#5A5A54]">
-                      Xưởng thiết kế Sài Gòn &amp; Gia Lâm · Phiên bản 2026
+                      Sài Gòn &amp; Gia Lâm
                     </p>
-                    <h1 className="mt-4 font-display text-[clamp(2.25rem,4vw,3.75rem)] font-semibold leading-[1.06] tracking-tight text-[#141413] text-balance">
-                      Ánh sáng, đất nung và cấu trúc tĩnh lặng cho không gian sống.
+                    <h1 className="mt-3 font-display text-[clamp(2.2rem,3.8vw,3.5rem)] font-semibold leading-[1.08] tracking-tight text-[#141413] text-balance">
+                      Ánh sáng, đất nung và cấu trúc tĩnh lặng.
                     </h1>
-                    <p className="mt-5 text-[15px] text-[#4A4A44] leading-relaxed max-w-md">
-                      HIÊN STUDIO chế tác đèn kiến trúc, gốm sa thạch nung khử và nội thất gỗ mộng rời với số lượng có kiểm soát theo từng mẻ xưởng.
+                    <p className="mt-4 text-[15px] text-[#4A4A44] leading-relaxed max-w-md">
+                      Đèn kiến trúc, gốm sa thạch nung khử và nội thất gỗ mộng rời chế tác thủ công tại xưởng.
                     </p>
                   </div>
 
@@ -2054,64 +2021,35 @@ export default function App() {
                       onClick={() => handleOpenDetail(flagshipLamp)}
                       className="min-h-[44px] px-5 py-3 border border-[#DCDCD6] bg-[#F4F4F1] text-sm font-medium text-[#141413] hover:border-[#141413] transition-colors cursor-pointer whitespace-nowrap"
                     >
-                      Xem Đèn Nori 01 · {formatVnd(flagshipLamp.price)}
+                      Đèn Nori 01 · {formatVnd(flagshipLamp.price)}
                     </button>
                   </div>
                 </div>
 
-                <div className="lg:col-span-7 relative bg-[#EAEAE5] min-h-[300px] sm:min-h-[420px]">
+                <div className="lg:col-span-7 bg-[#EAEAE5] min-h-[280px] sm:min-h-[400px]">
                   <img
                     src="/src/assets/images/hero_atelier_lamp_1796780157551.jpg"
                     alt="Đèn Bàn Nếp Gấp Nori 01 trong không gian trưng bày đá vôi"
                     referrerPolicy="no-referrer"
-                    className="w-full h-full lg:h-full object-cover aspect-[16/9]"
+                    className="w-full h-full object-cover aspect-[16/9]"
                   />
-                  <div className="absolute bottom-4 left-4 right-4 sm:left-6 sm:right-auto bg-[#141413]/85 backdrop-blur-xs text-white px-4 py-3 flex items-center justify-between gap-6">
-                    <div>
-                      <p className="font-mono-tabular text-[11px] text-[#CFCFC7]">HS-LMP-01</p>
-                      <p className="text-sm font-medium">Đèn Bàn Nếp Gấp Nori 01</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenDetail(flagshipLamp)}
-                      className="text-xs font-medium underline underline-offset-4 hover:text-[#9CB3FF] cursor-pointer whitespace-nowrap"
-                    >
-                      Chi tiết
-                    </button>
-                  </div>
                 </div>
-              </div>
-
-              {/* Full-Width 4-Column Provenance Strip Below Hero */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 border-x border-b border-[#DCDCD6] bg-[#EAEAE5] divide-y sm:divide-y-0 sm:divide-x divide-[#DCDCD6]">
-                {[
-                  { code: '01', title: 'Chế tác thủ công', sub: 'Gốm Bát Tràng & gỗ Bắc Mỹ' },
-                  { code: '02', title: 'Bảo hành 36–60 tháng', sub: 'Phần cứng & mạch chiếu sáng' },
-                  { code: '03', title: 'Đóng gói an toàn', sub: 'Thùng gỗ & mút định hình 5 lớp' },
-                  { code: '04', title: 'Đổi trả trong 30 ngày', sub: 'Hỗ trợ đổi hàng & hoàn tiền minh bạch' },
-                ].map((item) => (
-                  <div key={item.code} className="p-4 sm:p-5">
-                    <p className="font-mono-tabular text-xs text-[#1B43D6]">{item.code}</p>
-                    <p className="mt-1 text-sm font-semibold text-[#141413]">{item.title}</p>
-                    <p className="mt-0.5 text-xs text-[#5A5A54]">{item.sub}</p>
-                  </div>
-                ))}
               </div>
             </section>
 
             {/* SECTION 2: Catalog & Interactive Studio Filter Workspace */}
             <section
               id="catalog"
-              className="mx-auto max-w-[1320px] px-4 sm:px-8 pb-16 sm:pb-24 space-y-6"
+              className="mx-auto max-w-[1320px] px-4 sm:px-8 pb-16 sm:pb-20 space-y-6"
             >
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#DCDCD6] pb-5">
                 <div>
-                  <p className="text-xs font-medium text-[#5A5A54]">
-                    Danh mục lưu trữ · {filteredProducts.length} / {activeStoreProducts.length} tác phẩm
-                  </p>
-                  <h2 className="mt-1 font-display text-3xl sm:text-4xl font-semibold text-[#141413]">
-                    Bộ sưu tập hiện hành
+                  <h2 className="font-display text-3xl sm:text-4xl font-semibold text-[#141413]">
+                    Bộ sưu tập
                   </h2>
+                  <p className="mt-1 text-xs font-mono-tabular text-[#5A5A54]">
+                    {filteredProducts.length} / {activeStoreProducts.length} sản phẩm
+                  </p>
                 </div>
 
                 {/* Live Search + Sort */}
@@ -2305,40 +2243,6 @@ export default function App() {
                   ))}
                 </div>
               )}
-
-              {/* Recently Viewed Compact Strip */}
-              {recentProducts.length > 0 && (
-                <div className="pt-6 border-t border-[#DCDCD6]">
-                  <div className="flex items-center justify-between mb-3">
-                    <p className="text-xs font-medium text-[#5A5A54]">Sản phẩm bạn vừa xem</p>
-                    <button
-                      type="button"
-                      onClick={() => setRecentIds([])}
-                      className="text-xs text-[#6B6B64] hover:text-[#141413] cursor-pointer"
-                    >
-                      Xóa lịch sử
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                    {recentProducts.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => handleOpenDetail(item)}
-                        className="p-3 bg-white border border-[#DCDCD6] hover:border-[#141413] text-left transition-colors cursor-pointer flex items-center justify-between gap-3"
-                      >
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-[#141413] truncate">{item.name}</p>
-                          <p className="mt-0.5 font-mono-tabular text-[11px] text-[#5A5A54]">
-                            {formatVnd(item.price)}
-                          </p>
-                        </div>
-                        <ArrowRight className="w-3.5 h-3.5 text-[#6B6B64] shrink-0" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
             </section>
 
             {/* SECTION 2B: Interactive Shop the Room & Bespoke Inquiry */}
@@ -2364,55 +2268,45 @@ export default function App() {
               }}
             />
 
-            {/* SECTION 3: Craftsmanship & Provenance Contrast Band */}
+            {/* SECTION 3: Craftsmanship Contrast Band */}
             <section className="bg-[#141413] text-[#F4F4F1] border-t border-[#2A2A27]">
-              <div className="mx-auto max-w-[1320px] px-4 sm:px-8 py-16 sm:py-24 grid grid-cols-1 lg:grid-cols-12 gap-12">
-                <div className="lg:col-span-5 space-y-5">
+              <div className="mx-auto max-w-[1320px] px-4 sm:px-8 py-14 sm:py-18 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+                <div className="lg:col-span-5 space-y-4">
                   <p className="text-xs tracking-wider text-[#A8A8A0]">
-                    Triết lý xưởng &amp; Vật liệu bản địa
+                    Vật liệu bản địa
                   </p>
-                  <h2 className="font-display text-3xl sm:text-4xl font-semibold leading-tight text-white text-balance">
-                    Không chạy theo sản xuất đại trà. Mỗi vật phẩm mang dấu vết của nhiệt độ và bàn tay thợ.
+                  <h2 className="font-display text-3xl font-semibold leading-tight text-white text-balance">
+                    Chế tác thủ công theo từng mẻ xưởng.
                   </h2>
                   <p className="text-sm text-[#C8C8C0] leading-relaxed">
-                    Từ mẻ đất sét sa thạch nung khử 1.280°C tại Gia Lâm đến thanh gỗ óc chó ghép mộng rời tại xưởng Thủ Đức, chúng tôi công khai toàn bộ thông số kỹ thuật, xuất xứ phôi và bảo hành kết cấu dài hạn.
+                    Gốm sa thạch nung khử tại Gia Lâm kết hợp gỗ óc chó ghép mộng rời tại Thủ Đức, bảo hành kết cấu dài hạn và hỗ trợ đổi trả trong 30 ngày.
                   </p>
-                  <blockquote className="pt-5 border-t border-[#2D2D2A] text-sm text-[#E5E5DF] space-y-2">
-                    <p className="italic font-display text-lg">
-                      “Ánh sáng từ đèn gốm Nori 01 và tỷ lệ mộng gỗ của HIÊN STUDIO giúp phòng khách căn hộ hoàn thiện đúng tinh thần tĩnh tại mà không cần trang trí thừa thãi.”
-                    </p>
-                    <footer className="text-xs text-[#A8A8A0]">
-                      Trần Minh Quân · Kiến trúc sư chủ trì, Atelier Mộc &amp; Đá TP.HCM
-                    </footer>
-                  </blockquote>
                 </div>
 
-                <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-6">
+                <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-5">
                   {[
                     {
                       num: '01.',
                       title: 'Gốm nung khử 1.280°C',
-                      body: 'Đất sét cao lanh pha khoáng sắt được nung thiếu oxy trong 18 giờ, tạo bề mặt lì chống thấm tự nhiên không cần phủ sơn công nghiệp.',
+                      body: 'Bề mặt lì chống thấm tự nhiên, không phủ sơn công nghiệp.',
                     },
                     {
                       num: '02.',
                       title: 'Mộng gỗ không đinh vít',
-                      body: 'Toàn bộ bàn và đôn gỗ sử dụng liên kết mộng âm dương truyền thống giúp gỗ giãn nở tự nhiên theo độ ẩm khí hậu nhiệt đới.',
+                      body: 'Liên kết mộng âm dương giúp gỗ giãn nở ổn định theo khí hậu.',
                     },
                     {
                       num: '03.',
-                      title: 'Kiểm định ánh sáng CRI ≥ 95',
-                      body: 'Mỗi bộ đèn kiến trúc đều được đo quang thông và lắp dimmer vô cấp, tái hiện trung thực sắc độ da người và vật liệu nội thất.',
+                      title: 'Ánh sáng CRI ≥ 95',
+                      body: 'Đo quang thông và trang bị dimmer vô cấp chuẩn chiếu sáng nội thất.',
                     },
                   ].map((pillar) => (
                     <div
                       key={pillar.num}
-                      className="p-6 border border-[#2D2D2A] bg-[#1B1B19] flex flex-col justify-between gap-4"
+                      className="p-5 border border-[#2D2D2A] bg-[#1B1B19] space-y-2.5"
                     >
-                      <div>
-                        <p className="font-mono-tabular text-xs text-[#7E9BFF]">{pillar.num}</p>
-                        <h3 className="mt-2 text-base font-semibold text-white">{pillar.title}</h3>
-                      </div>
+                      <p className="font-mono-tabular text-xs text-[#7E9BFF]">{pillar.num}</p>
+                      <h3 className="text-sm font-semibold text-white">{pillar.title}</h3>
                       <p className="text-xs text-[#B8B8B0] leading-relaxed">{pillar.body}</p>
                     </div>
                   ))}

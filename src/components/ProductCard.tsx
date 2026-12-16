@@ -79,17 +79,8 @@ export function ProductCard({
       {/* Card Body: Identical Field Order Across All Cards */}
       <div className="p-5 flex-1 flex flex-col justify-between gap-4">
         <div>
-          {/* Unboxed Metadata with Typographic Separator */}
           <div className="flex items-center justify-between gap-2 text-xs text-[#64645E]">
-            <div className="flex items-center gap-1.5 truncate">
-              <span>{product.category}</span>
-              {product.editionNote && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="text-[#1B43D6] font-medium">{product.editionNote}</span>
-                </>
-              )}
-            </div>
+            <span className="truncate">{product.category}</span>
             <span className="font-mono-tabular shrink-0">
               ★ {reviewStats.avg.toFixed(1)} ({reviewStats.count})
             </span>
@@ -98,15 +89,12 @@ export function ProductCard({
           <button
             type="button"
             onClick={() => onOpenDetail(product, activeVariant.id)}
-            className="mt-2 block text-left w-full cursor-pointer"
+            className="mt-1.5 block text-left w-full cursor-pointer"
           >
             <h3 className="text-base font-semibold text-[#141413] group-hover:text-[#1B43D6] transition-colors leading-snug">
               {product.name}
             </h3>
           </button>
-          <p className="mt-1 text-xs text-[#5A5A54] line-clamp-2 leading-relaxed">
-            {product.subtitle}
-          </p>
         </div>
 
         {/* Finish Swatches + Price + Quick Add */}
@@ -128,9 +116,6 @@ export function ProductCard({
                   style={{ backgroundColor: variant.swatchHex }}
                 />
               ))}
-              <span className="text-[11px] text-[#64645E] truncate max-w-[130px]">
-                {activeVariant.label}
-              </span>
             </div>
             <span className="text-[11px] font-mono-tabular text-[#5A5A54] shrink-0">
               Còn {activeVariant.stock}

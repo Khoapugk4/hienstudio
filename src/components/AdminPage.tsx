@@ -344,9 +344,6 @@ export function AdminPage({
         },
       };
       setIntegrationStatus(next);
-      if (!next.sepayConfigured || !next.ghnConfigured) {
-        setShowSetupGuide(true);
-      }
     } catch {
       setConfigFetchError(
         'Không thể kết nối tới /api/config/status trên máy chủ. Vui lòng kiểm tra lại cấu hình triển khai.',
@@ -754,22 +751,17 @@ export function AdminPage({
   return (
     <section className="mx-auto max-w-[1320px] px-4 sm:px-8 py-8 sm:py-12 space-y-8">
       {/* Top Admin Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#DCDCD6] pb-6">
-        <div>
-          <p className="font-mono-tabular text-xs text-[#1B43D6]">
-            TRUNG TÂM ĐIỀU HÀNH XƯỞNG · QUẢN TRỊ VIÊN
-          </p>
-          <h1 className="mt-1 font-display text-3xl sm:text-4xl font-semibold text-[#141413]">
-            Trang Quản Trị HIÊN STUDIO
-          </h1>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#DCDCD6] pb-5">
+        <h1 className="font-display text-3xl font-semibold text-[#141413]">
+          Quản trị HIÊN STUDIO
+        </h1>
         <button
           type="button"
           onClick={onBackToStore}
           className="h-10 px-4 border border-[#141413] bg-white text-xs font-medium text-[#141413] hover:bg-[#141413] hover:text-white transition-colors inline-flex items-center gap-2 cursor-pointer"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Quay lại cửa hàng</span>
+          <span>Cửa hàng</span>
         </button>
       </div>
 
@@ -864,39 +856,38 @@ export function AdminPage({
         <>
           {/* 4-Column KPI Strip */}
           <div className="grid grid-cols-2 lg:grid-cols-4 border border-[#DCDCD6] bg-white divide-y lg:divide-y-0 sm:divide-x divide-[#DCDCD6]">
-            <div className="p-5">
-              <p className="text-xs text-[#5A5A54]">Doanh thu ghi nhận</p>
-              <p className="mt-2 font-mono-tabular text-2xl font-semibold text-[#141413]">
+            <div className="p-4 sm:p-5">
+              <p className="text-xs text-[#5A5A54]">Doanh thu</p>
+              <p className="mt-1.5 font-mono-tabular text-2xl font-semibold text-[#141413]">
                 {formatVnd(kpis.totalRevenue)}
               </p>
-              <p className="mt-1 text-xs text-[#5A5A54]">Loại trừ đơn đã hủy</p>
             </div>
-            <div className="p-5">
-              <p className="text-xs text-[#5A5A54]">Tổng đơn hàng</p>
-              <p className="mt-2 font-mono-tabular text-2xl font-semibold text-[#141413]">
+            <div className="p-4 sm:p-5">
+              <p className="text-xs text-[#5A5A54]">Đơn hàng</p>
+              <p className="mt-1.5 font-mono-tabular text-2xl font-semibold text-[#141413]">
                 {kpis.totalOrders}
               </p>
-              <p className="mt-1 text-xs text-[#1B43D6]">
-                {kpis.pendingCount} đơn đang chờ xử lý
-              </p>
+              {kpis.pendingCount > 0 && (
+                <p className="mt-1 text-xs text-[#1B43D6]">{kpis.pendingCount} chờ xử lý</p>
+              )}
             </div>
-            <div className="p-5">
-              <p className="text-xs text-[#5A5A54]">Tồn kho thực tế</p>
-              <p className="mt-2 font-mono-tabular text-2xl font-semibold text-[#141413]">
-                {kpis.totalStock} sản phẩm
+            <div className="p-4 sm:p-5">
+              <p className="text-xs text-[#5A5A54]">Tồn kho</p>
+              <p className="mt-1.5 font-mono-tabular text-2xl font-semibold text-[#141413]">
+                {kpis.totalStock}
               </p>
-              <p className="mt-1 text-xs text-[#5A5A54]">
-                {kpis.lowStockVariants} phiên bản sắp hết (≤ 3)
-              </p>
+              {kpis.lowStockVariants > 0 && (
+                <p className="mt-1 text-xs text-amber-700">{kpis.lowStockVariants} sắp hết (≤ 3)</p>
+              )}
             </div>
-            <div className="p-5">
-              <p className="text-xs text-[#5A5A54]">Yêu cầu khách hàng</p>
-              <p className="mt-2 font-mono-tabular text-2xl font-semibold text-[#141413]">
+            <div className="p-4 sm:p-5">
+              <p className="text-xs text-[#5A5A54]">Yêu cầu khách</p>
+              <p className="mt-1.5 font-mono-tabular text-2xl font-semibold text-[#141413]">
                 {kpis.totalInquiries}
               </p>
-              <p className="mt-1 text-xs text-[#1B43D6]">
-                {kpis.newInquiries} yêu cầu mới chưa xử lý
-              </p>
+              {kpis.newInquiries > 0 && (
+                <p className="mt-1 text-xs text-[#1B43D6]">{kpis.newInquiries} chưa xử lý</p>
+              )}
             </div>
           </div>
 
@@ -904,11 +895,11 @@ export function AdminPage({
           <div className="flex flex-wrap items-center gap-2 border-b border-[#DCDCD6] pb-3">
             {(
               [
-                { id: 'analytics', label: 'Phân tích doanh thu' },
+                { id: 'analytics', label: 'Doanh thu' },
                 { id: 'orders', label: `Đơn hàng (${orders.length})` },
-                { id: 'products', label: `Sản phẩm & Kho (${products.length})` },
+                { id: 'products', label: `Sản phẩm (${products.length})` },
                 { id: 'vouchers', label: `Mã ưu đãi (${vouchers.length})` },
-                { id: 'crm', label: `Khách hàng & Tư vấn (${inquiries.length})` },
+                { id: 'crm', label: `Khách hàng (${inquiries.length})` },
                 { id: 'reviews', label: `Đánh giá (${reviews.length})` },
               ] as const
             ).map((t) => (
@@ -943,32 +934,30 @@ export function AdminPage({
           {/* TAB 2: ORDERS & FULFILLMENT */}
           {activeTab === 'orders' && (
             <div className="space-y-4">
-              {/* Integration readiness + SePay Ledger toggle */}
-              <div className="p-4 bg-white border border-[#DCDCD6] flex flex-wrap items-center justify-between gap-3 text-xs">
+              {/* Compact Integration Readiness + SePay Ledger Toggle */}
+              <div className="px-4 py-3 bg-white border border-[#DCDCD6] flex flex-wrap items-center justify-between gap-3 text-xs">
                 <div className="flex flex-wrap items-center gap-4">
                   <span className="text-[#5A5A54]">
-                    SePay Webhook:{' '}
+                    SePay:{' '}
                     <strong
                       className={
-                        integrationStatus.sepayConfigured ? 'text-emerald-700' : 'text-[#141413]'
+                        integrationStatus.sepayConfigured ? 'text-emerald-700' : 'text-amber-700'
                       }
                     >
-                      {integrationStatus.sepayConfigured
-                        ? 'Đã kết nối API Key'
-                        : 'Chờ SEPAY_WEBHOOK_API_KEY'}
+                      {integrationStatus.sepayConfigured ? 'Đã kết nối' : 'Chưa cấu hình'}
                     </strong>
                   </span>
                   <span className="text-[#DCDCD6]">|</span>
                   <span className="text-[#5A5A54]">
-                    Giao Hàng Nhanh (GHN):{' '}
+                    GHN:{' '}
                     <strong
                       className={
-                        integrationStatus.ghnConfigured ? 'text-emerald-700' : 'text-[#141413]'
+                        integrationStatus.ghnConfigured ? 'text-emerald-700' : 'text-[#5A5A54]'
                       }
                     >
                       {integrationStatus.ghnConfigured
                         ? `Đã kết nối (${integrationStatus.ghnEnv})`
-                        : 'Chờ GHN_TOKEN & GHN_SHOP_ID'}
+                        : 'Chưa cấu hình'}
                     </strong>
                   </span>
                 </div>
@@ -977,94 +966,60 @@ export function AdminPage({
                   <button
                     type="button"
                     onClick={() => setShowSetupGuide((v) => !v)}
-                    className={`h-9 px-3.5 border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    className={`h-8 px-3 border text-xs font-medium cursor-pointer transition-colors ${
                       showSetupGuide
                         ? 'bg-[#1B43D6] text-white border-[#1B43D6]'
-                        : 'bg-white text-[#1B43D6] border-[#1B43D6]/50 hover:bg-[#1B43D6] hover:text-white'
+                        : 'bg-white text-[#5A5A54] border-[#DCDCD6] hover:border-[#141413] hover:text-[#141413]'
                     }`}
                   >
-                    <span>{showSetupGuide ? 'Ẩn hướng dẫn nhập Secrets' : 'Mở thông số cần nhập'}</span>
+                    {showSetupGuide ? 'Ẩn cấu hình API' : 'Cấu hình API'}
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowLedger((v) => !v)}
-                    className={`h-9 px-3.5 border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    className={`h-8 px-3 border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                       showLedger
                         ? 'bg-[#141413] text-white border-[#141413]'
                         : 'bg-white text-[#141413] border-[#141413] hover:bg-[#141413] hover:text-white'
                     }`}
                   >
                     <Landmark className="w-3.5 h-3.5" />
-                    <span>{showLedger ? 'Ẩn sổ đối soát SePay' : 'Sổ đối soát tiền vào SePay'}</span>
+                    <span>{showLedger ? 'Ẩn sổ đối soát' : 'Sổ đối soát SePay'}</span>
                   </button>
                 </div>
               </div>
 
               {showSetupGuide && (
-                <div className="bg-white border border-[#1B43D6] p-5 space-y-4 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#ECECE7] pb-3">
-                    <div>
-                      <h3 className="text-sm font-semibold text-[#141413]">
-                        Danh sách thông số cần nhập trong mục Secrets của AI Studio
-                      </h3>
-                      <p className="text-[#5A5A54] mt-0.5">
-                        Vì bảo mật, các khóa bí mật được lưu tại bảng <strong>Secrets (Cài đặt dự án)</strong> trên AI Studio chứ không nhập trực tiếp trên trình duyệt.
-                      </p>
-                    </div>
+                <div className="bg-white border border-[#DCDCD6] p-4 space-y-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#ECECE7]">
+                    <span className="font-semibold text-[#141413]">
+                      Trạng thái biến môi trường ({integrationStatus.runtime === 'vercel' ? `Vercel · ${integrationStatus.vercelEnv || 'production'}` : 'Server'})
+                    </span>
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         disabled={testingSepayApi}
                         onClick={() => void handleTestSepayApi()}
-                        className="h-8 px-3 border border-[#1B43D6] text-[#1B43D6] hover:bg-[#1B43D6] hover:text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        className="h-8 px-2.5 border border-[#1B43D6] text-[#1B43D6] hover:bg-[#1B43D6] hover:text-white inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                       >
                         <RefreshCw className={`w-3 h-3 ${testingSepayApi ? 'animate-spin' : ''}`} />
-                        <span>Kiểm tra SePay API trực tiếp</span>
+                        <span>Kiểm tra SePay API</span>
                       </button>
                       <button
                         type="button"
                         disabled={checkingConfig}
                         onClick={() => void fetchIntegrationStatus()}
-                        className="h-8 px-3 border border-[#141413] hover:bg-[#141413] hover:text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        className="h-8 px-2.5 border border-[#DCDCD6] hover:border-[#141413] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                       >
                         <RefreshCw className={`w-3 h-3 ${checkingConfig ? 'animate-spin' : ''}`} />
-                        <span>Kiểm tra lại kết nối</span>
+                        <span>Làm mới</span>
                       </button>
                     </div>
                   </div>
 
-                  <div className="p-3 bg-[#F9F9F7] border border-[#DCDCD6] flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                    <span className="text-[#5A5A54]">
-                      Môi trường máy chủ:{' '}
-                      <strong className="text-[#141413]">
-                        {integrationStatus.runtime === 'vercel'
-                          ? `Vercel (${integrationStatus.vercelEnv || 'production'})`
-                          : 'Node Express Server (AI Studio)'}
-                      </strong>
-                    </span>
-                    <span className="text-[#5A5A54]">
-                      Biến SePay máy chủ đang đọc được:{' '}
-                      <strong className={integrationStatus.sepayEnvKeyCount > 0 ? 'text-emerald-700' : 'text-amber-700'}>
-                        {integrationStatus.sepayEnvKeyCount} biến
-                      </strong>
-                      {integrationStatus.matchedKeys.sepayWebhookKey && (
-                        <> · Webhook: <code className="font-mono-tabular">{integrationStatus.matchedKeys.sepayWebhookKey}</code></>
-                      )}
-                      {integrationStatus.matchedKeys.sepayApiKey && (
-                        <> · API: <code className="font-mono-tabular">{integrationStatus.matchedKeys.sepayApiKey}</code></>
-                      )}
-                    </span>
-                  </div>
-
-                  {integrationStatus.runtime === 'vercel' && integrationStatus.sepayEnvKeyCount === 0 && (
-                    <div className="p-3 bg-amber-50 border border-amber-300 text-amber-950 text-xs leading-relaxed">
-                      Máy chủ Vercel ({integrationStatus.vercelEnv || 'production'}) hiện nhận được <strong>0 biến môi trường SePay</strong>. Bạn hãy kiểm tra trên <strong>Vercel → Project Settings → Environments → Production</strong> xem các biến đã được bấm <strong>Save</strong> đúng vào mục <strong>Production</strong> chưa, sau đó vào tab <strong>Deployments → ... → Redeploy</strong> (bỏ chọn <em>Use existing Build Cache</em> nếu có).
-                    </div>
-                  )}
-
                   {sepayTestResult && (
                     <div
-                      className={`p-3 border text-xs ${
+                      className={`p-2.5 border text-xs ${
                         sepayTestResult.ok
                           ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
                           : 'bg-red-50 border-red-300 text-red-900'
@@ -1075,17 +1030,15 @@ export function AdminPage({
                   )}
 
                   {configFetchError && (
-                    <div className="p-3 bg-red-50 border border-red-300 text-red-900 text-xs">
+                    <div className="p-2.5 bg-red-50 border border-red-300 text-red-900 text-xs">
                       {configFetchError}
                     </div>
                   )}
 
-                  <div className="p-3.5 bg-[#F4F4F1] border border-[#DCDCD6] space-y-2">
-                    <p className="font-semibold text-[#141413]">
-                      1. Đường dẫn Webhook dán vào SePay (My.SePay.vn → Tích hợp → Webhook):
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <code className="px-2.5 py-1.5 bg-white border border-[#DCDCD6] font-mono-tabular text-[#1B43D6] break-all">
+                  <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-[#F9F9F7] border border-[#ECECE7]">
+                    <span className="text-[#5A5A54]">Webhook SePay:</span>
+                    <div className="flex items-center gap-2">
+                      <code className="font-mono-tabular text-[#1B43D6] break-all">
                         {(integrationStatus.appUrl ||
                           (typeof window !== 'undefined' ? window.location.origin : '')) +
                           '/api/webhooks/sepay'}
@@ -1100,109 +1053,35 @@ export function AdminPage({
                               '/api/webhooks/sepay',
                           )
                         }
-                        className="h-8 px-3 bg-white border border-[#DCDCD6] hover:border-[#141413] inline-flex items-center gap-1 cursor-pointer"
+                        className="px-2 py-1 bg-white border border-[#DCDCD6] hover:border-[#141413] inline-flex items-center gap-1 cursor-pointer text-[11px]"
                       >
                         <Copy className="w-3 h-3" />
-                        <span>{copiedKey === 'webhook' ? 'Đã chép' : 'Chép URL Webhook'}</span>
+                        <span>{copiedKey === 'webhook' ? 'Đã chép' : 'Chép'}</span>
                       </button>
                     </div>
-                    <p className="text-[#5A5A54]">
-                      Hỗ trợ cả <strong>API Key</strong> và <strong>HMAC-SHA256</strong>, sự kiện nhận chọn <strong>Tiền vào</strong> (chỉ giữ 1 webhook). Nếu chạy trên Vercel (<code className="font-mono-tabular">*.vercel.app</code>), cần nhập các biến dưới đây vào <strong>Vercel → Settings → Environment Variables</strong> rồi Redeploy; không dùng URL xem trước <code className="font-mono-tabular">ais-dev-...</code> vì bị chặn đăng nhập Google (lỗi 302).
-                    </p>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                     {[
-                      {
-                        key: 'SEPAY_WEBHOOK_API_KEY',
-                        required: true,
-                        ok: integrationStatus.sepayWebhookConfigured,
-                        title: 'Khóa bí mật Webhook SePay (API Key hoặc HMAC Secret)',
-                        desc: 'Lấy trong My.SePay.vn → Tích hợp Webhooks → Bảo mật (dùng chung cho cả kiểu API Key lẫn HMAC-SHA256).',
-                      },
-                      {
-                        key: 'SEPAY_API_TOKEN',
-                        required: false,
-                        ok: integrationStatus.sepayApiConfigured,
-                        title: 'API Token SePay (Đồng bộ giao dịch trực tiếp)',
-                        desc: 'Lấy tại My.SePay.vn → Cấu hình công ty → API Access. Giúp Vercel/máy chủ tự đối soát tiền vào trực tiếp mà không phụ thuộc cache đĩa.',
-                      },
-                      {
-                        key: 'GHN_TOKEN',
-                        required: true,
-                        ok: integrationStatus.ghnConfigured,
-                        title: 'Token API Giao Hàng Nhanh (GHN)',
-                        desc: 'Lấy tại khachhang.ghn.vn → Quản lý cửa hàng → Thông tin chủ shop → API Token.',
-                      },
-                      {
-                        key: 'GHN_SHOP_ID',
-                        required: true,
-                        ok: integrationStatus.ghnConfigured,
-                        title: 'Mã cửa hàng GHN (ShopID)',
-                        desc: 'Dãy số ShopID (VD: 4859123) hiển thị cạnh tên shop trên khachhang.ghn.vn.',
-                      },
-                      {
-                        key: 'GHN_FROM_DISTRICT_ID',
-                        required: false,
-                        ok: true,
-                        title: `Mã Quận/Huyện kho gửi (Mặc định: ${integrationStatus.fromDistrictId})`,
-                        desc: 'Mã quận/huyện xưởng lấy hàng theo chuẩn GHN (1463 = TP. Thủ Đức).',
-                      },
-                      {
-                        key: 'GHN_FROM_WARD_CODE',
-                        required: false,
-                        ok: true,
-                        title: `Mã Phường/Xã kho gửi (Mặc định: ${integrationStatus.fromWardCode})`,
-                        desc: 'Mã phường/xã xưởng lấy hàng theo chuẩn GHN (21806 = P. Thảo Điền).',
-                      },
-                      {
-                        key: 'GHN_ENV',
-                        required: false,
-                        ok: true,
-                        title: `Môi trường GHN (Hiện tại: ${integrationStatus.ghnEnv})`,
-                        desc: 'Nhập "production" khi chạy thật hoặc "sandbox" nếu dùng tài khoản thử dev-online-gateway.ghn.vn.',
-                      },
+                      { key: 'SEPAY_WEBHOOK_API_KEY', ok: integrationStatus.sepayWebhookConfigured },
+                      { key: 'SEPAY_API_TOKEN', ok: integrationStatus.sepayApiConfigured },
+                      { key: 'GHN_TOKEN', ok: integrationStatus.ghnConfigured },
+                      { key: 'GHN_SHOP_ID', ok: integrationStatus.ghnConfigured },
                     ].map((item) => (
                       <div
                         key={item.key}
-                        className="p-3.5 bg-[#F9F9F7] border border-[#DCDCD6] flex flex-col justify-between gap-2"
+                        className="px-3 py-2 bg-[#F9F9F7] border border-[#DCDCD6] flex items-center justify-between gap-2"
                       >
-                        <div className="space-y-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <code className="font-mono-tabular font-semibold text-[#141413]">
-                              {item.key}
-                            </code>
-                            <span
-                              className={`text-[11px] font-medium ${
-                                item.ok
-                                  ? 'text-emerald-700'
-                                  : item.required
-                                    ? 'text-amber-700'
-                                    : 'text-[#5A5A54]'
-                              }`}
-                            >
-                              {item.ok
-                                ? item.required
-                                  ? 'Đã thiết lập'
-                                  : 'Đang dùng mặc định / đã cài'
-                                : 'Chưa nhập'}
-                            </span>
-                          </div>
-                          <p className="font-medium text-[#141413]">{item.title}</p>
-                          <p className="text-[#5A5A54] leading-relaxed">{item.desc}</p>
-                        </div>
-                        <div>
-                          <button
-                            type="button"
-                            onClick={() => copyConfigText(item.key, item.key)}
-                            className="px-2.5 py-1 bg-white border border-[#DCDCD6] hover:border-[#141413] inline-flex items-center gap-1 cursor-pointer text-[11px]"
-                          >
-                            <Copy className="w-3 h-3" />
-                            <span>
-                              {copiedKey === item.key ? 'Đã chép tên biến' : 'Chép tên biến'}
-                            </span>
-                          </button>
-                        </div>
+                        <code className="font-mono-tabular text-[11px] font-medium text-[#141413] truncate">
+                          {item.key}
+                        </code>
+                        <span
+                          className={`text-[11px] font-medium shrink-0 ${
+                            item.ok ? 'text-emerald-700' : 'text-amber-700'
+                          }`}
+                        >
+                          {item.ok ? 'Đã cài' : 'Thiếu'}
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -1352,7 +1231,7 @@ export function AdminPage({
                               </span>
                               <span className="text-[#8A8A82]">·</span>
                               <span className="text-[#5A5A54]">
-                                {ord.paymentMethod === 'BANK_TRANSFER' ? 'VietinBank VietQR' : 'COD'}
+                                {ord.paymentMethod === 'BANK_TRANSFER' ? 'VietQR' : 'COD'}
                               </span>
                               <span className="text-[#8A8A82]">·</span>
                               {isRefunded ? (
@@ -1363,25 +1242,25 @@ export function AdminPage({
                               ) : isPaid ? (
                                 <span className="text-emerald-700 font-semibold inline-flex items-center gap-1">
                                   <ShieldCheck className="w-3.5 h-3.5" />
-                                  <span>Đã nhận tiền thật</span>
+                                  <span>Đã thanh toán</span>
                                 </span>
                               ) : ord.paymentMethod === 'BANK_TRANSFER' ? (
-                                <span className="text-amber-700 font-medium">Chờ nhận tiền</span>
+                                <span className="text-amber-700 font-medium">Chờ chuyển khoản</span>
                               ) : (
-                                <span className="text-[#5A5A54]">Thu hộ khi giao</span>
+                                <span className="text-[#5A5A54]">COD</span>
                               )}
                               {ord.trackingCode && (
                                 <>
                                   <span className="text-[#8A8A82]">·</span>
                                   <span className="font-mono-tabular text-[#1B43D6] font-medium">
-                                    Vận đơn: {ord.trackingCode}
+                                    {ord.trackingCode}
                                   </span>
                                 </>
                               )}
                               {ord.vatInfo && (
                                 <>
                                   <span className="text-[#8A8A82]">·</span>
-                                  <span className="text-[#1B43D6] font-medium">Yêu cầu VAT</span>
+                                  <span className="text-[#1B43D6] font-medium">VAT</span>
                                 </>
                               )}
                               {ord.afterSalesRequest && (
@@ -1392,7 +1271,7 @@ export function AdminPage({
                                     <span>
                                       {ord.afterSalesRequest.type === 'EXCHANGE'
                                         ? 'Đổi hàng'
-                                        : 'Trả hàng hoàn tiền'}{' '}
+                                        : 'Trả hàng'}{' '}
                                       ({AFTER_SALES_STATUS_LABELS[ord.afterSalesRequest.status]})
                                     </span>
                                   </span>
@@ -1426,7 +1305,7 @@ export function AdminPage({
                                 <span>
                                   {confirmingPayOrderId === ord.id
                                     ? 'Đang xác nhận...'
-                                    : 'Xác nhận đã nhận tiền'}
+                                    : 'Xác nhận tiền'}
                                 </span>
                               </button>
                             )}
@@ -1770,16 +1649,16 @@ export function AdminPage({
           {activeTab === 'products' && (
             <div className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-xs text-[#5A5A54]">
-                  Chỉnh sửa giá bán, giá khuyến mãi gạch ngang, ảnh, kích thước, biến thể và tồn kho từng phiên bản.
-                </p>
+                <h2 className="font-display text-2xl font-semibold text-[#141413]">
+                  Sản phẩm &amp; Tồn kho
+                </h2>
                 <button
                   type="button"
                   onClick={() => setShowCreateForm((v) => !v)}
                   className="h-10 px-4 bg-[#1B43D6] text-white text-xs font-medium hover:bg-[#141413] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>{showCreateForm ? 'Đóng biểu mẫu' : 'Thêm sản phẩm mới'}</span>
+                  <span>{showCreateForm ? 'Đóng' : 'Thêm sản phẩm'}</span>
                 </button>
               </div>
 

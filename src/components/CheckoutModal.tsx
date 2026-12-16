@@ -100,9 +100,11 @@ interface CheckoutModalProps {
 function BankVietQrWidget({
   amount,
   purpose,
+  size = 'large',
 }: {
   amount: number;
   purpose: string;
+  size?: 'preview' | 'large';
 }) {
   const { payload, matrix } = useMemo(() => {
     const built = buildVietQrPayload(amount, purpose);
@@ -112,21 +114,26 @@ function BankVietQrWidget({
     };
   }, [amount, purpose]);
 
-  const quietZone = 2;
+  const quietZone = 3;
   const viewBoxSize = matrix.size + quietZone * 2;
+  const isLarge = size === 'large';
 
   return (
-    <div className="shrink-0 flex flex-col items-center gap-1.5">
+    <div className="shrink-0 flex flex-col items-center">
       <div
-        className="w-36 bg-white border border-[#DCDCD6] p-2 flex flex-col items-center"
+        className={`bg-white border border-[#DCDCD6] flex flex-col items-center ${
+          isLarge ? 'w-[264px] sm:w-[288px] p-4' : 'w-[216px] sm:w-[232px] p-3'
+        }`}
         title={payload}
       >
-        <span className="text-[10px] font-bold tracking-wider text-[#1B43D6] mb-1">
+        <span className="text-[11px] font-bold tracking-wider text-[#1B43D6] mb-2">
           VIETQR · VietinBank
         </span>
         <svg
           viewBox={`0 0 ${viewBoxSize} ${viewBoxSize}`}
-          className="w-28 h-28 bg-white"
+          className={`bg-white ${
+            isLarge ? 'w-[224px] h-[224px] sm:w-[248px] sm:h-[248px]' : 'w-[184px] h-[184px] sm:w-[200px] sm:h-[200px]'
+          }`}
           aria-label={`Mã VietQR VietinBank ${USER_RECEIVING_INFO.accountNumber}`}
           shapeRendering="crispEdges"
         >
@@ -146,9 +153,10 @@ function BankVietQrWidget({
             ),
           )}
         </svg>
-        <span className="mt-1 font-mono-tabular text-[10px] text-[#141413] font-semibold">
-          {USER_RECEIVING_INFO.accountNumber}
-        </span>
+        <div className="mt-2.5 w-full pt-2 border-t border-[#ECECE7] flex items-center justify-between text-[11px] font-mono-tabular text-[#141413]">
+          <span className="text-[#5A5A54]">{USER_RECEIVING_INFO.accountHolder}</span>
+          <span className="font-semibold">{USER_RECEIVING_INFO.accountNumber}</span>
+        </div>
       </div>
     </div>
   );
@@ -676,12 +684,12 @@ export function CheckoutModal({
 
         {/* Step 3: Confirmation Receipt + Real-Time SePay Verification */}
         {step === 3 && confirmedOrder ? (
-          <div className="p-6 sm:p-10 bg-white space-y-6">
-            <div className="flex items-start gap-4 pb-6 border-b border-[#DCDCD6]">
+          <div className="p-6 sm:p-8 bg-white space-y-6">
+            <div className="flex items-start gap-4 pb-5 border-b border-[#DCDCD6]">
               {isBankPaid ? (
-                <ShieldCheck className="w-8 h-8 text-emerald-700 shrink-0 mt-1" />
+                <ShieldCheck className="w-7 h-7 text-emerald-700 shrink-0 mt-1" />
               ) : (
-                <CheckCircle2 className="w-8 h-8 text-[#1B43D6] shrink-0 mt-1" />
+                <CheckCircle2 className="w-7 h-7 text-[#1B43D6] shrink-0 mt-1" />
               )}
               <div>
                 <p
@@ -690,32 +698,32 @@ export function CheckoutModal({
                   }`}
                 >
                   {isBankPaid
-                    ? `ĐƠN HÀNG #${confirmedOrder.orderCode} · THANH TOÁN THÀNH CÔNG`
-                    : `ĐƠN HÀNG #${confirmedOrder.orderCode} ĐÃ ĐƯỢC GHI NHẬN`}
+                    ? `ĐƠN #${confirmedOrder.orderCode} · ĐÃ THANH TOÁN`
+                    : `ĐƠN #${confirmedOrder.orderCode}`}
                 </p>
-                <h3 className="mt-1 font-display text-3xl font-semibold text-[#141413]">
+                <h3 className="mt-1 font-display text-2xl sm:text-3xl font-semibold text-[#141413]">
                   {isBankPaid
-                    ? `Đã nhận thanh toán thật cho đơn #${confirmedOrder.orderCode}`
-                    : `Cảm ơn ${confirmedOrder.customerName} đã đặt hàng tại HIÊN STUDIO`}
-                </h3>
-                <p className="mt-2 text-sm text-[#5A5A54]">
-                  {isBankPaid
-                    ? 'Hệ thống đã xác nhận tiền vào tài khoản và đồng bộ trạng thái đã thanh toán. Xưởng đang đóng kiện bảo vệ và chuẩn bị bàn giao cho Giao Hàng Nhanh (GHN).'
+                    ? 'Thanh toán thành công'
                     : confirmedOrder.paymentMethod === 'BANK_TRANSFER'
-                      ? 'Vui lòng quét mã VietQR VietinBank bên dưới để hoàn tất chuyển khoản. Màn hình này sẽ tự động chuyển sang "Thanh toán thành công" ngay khi hệ thống nhận được tiền thật.'
-                      : `Xưởng đang kiểm tra sản phẩm và đóng gói thùng bảo vệ để giao tới bạn. Theo dõi tiến độ đơn bất cứ lúc nào bằng mã #${confirmedOrder.orderCode}.`}
+                      ? 'Quét mã VietQR để thanh toán'
+                      : `Cảm ơn ${confirmedOrder.customerName} đã đặt hàng`}
+                </h3>
+                <p className="mt-1.5 text-sm text-[#5A5A54]">
+                  {isBankPaid
+                    ? 'Xưởng đã nhận thanh toán và đang chuẩn bị bàn giao Giao Hàng Nhanh (GHN).'
+                    : confirmedOrder.paymentMethod === 'BANK_TRANSFER'
+                      ? 'Hệ thống tự động xác nhận ngay sau khi nhận được chuyển khoản.'
+                      : 'Xưởng đang đóng gói và giao hàng. Bạn có thể theo dõi tiến độ bất cứ lúc nào.'}
                 </p>
               </div>
             </div>
 
             {confirmedOrder.paymentMethod === 'BANK_TRANSFER' && isBankPaid && (
-              <div className="p-6 border border-emerald-700 bg-emerald-50/70 space-y-3">
+              <div className="p-5 border border-emerald-700 bg-emerald-50/70 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 text-emerald-800">
+                  <div className="flex items-center gap-2 text-emerald-800">
                     <ShieldCheck className="w-5 h-5 shrink-0" />
-                    <span className="text-sm font-semibold">
-                      Thanh toán thành công — Đã nhận đủ tiền thật
-                    </span>
+                    <span className="text-sm font-semibold">Đã nhận đủ tiền</span>
                   </div>
                   <span className="font-mono-tabular text-base font-semibold text-emerald-900">
                     {formatVnd(confirmedOrder.paidAmount || confirmedOrder.totalAmount)}
@@ -723,7 +731,7 @@ export function CheckoutModal({
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-emerald-200 text-xs text-[#141413]">
                   <div>
-                    <span className="text-[#5A5A54] block">Kênh giao dịch</span>
+                    <span className="text-[#5A5A54] block">Ngân hàng</span>
                     <strong className="font-medium">
                       {confirmedOrder.paymentGateway || 'VietinBank VietQR'}
                     </strong>
@@ -735,7 +743,7 @@ export function CheckoutModal({
                     </strong>
                   </div>
                   <div>
-                    <span className="text-[#5A5A54] block">Thời gian ghi nhận</span>
+                    <span className="text-[#5A5A54] block">Thời gian</span>
                     <strong className="font-mono-tabular">
                       {confirmedOrder.paidAtIso
                         ? formatDateTime(confirmedOrder.paidAtIso)
@@ -747,86 +755,93 @@ export function CheckoutModal({
             )}
 
             {confirmedOrder.paymentMethod === 'BANK_TRANSFER' && !isBankPaid && (
-              <div className="p-5 border border-[#1B43D6] bg-[#F4F4F1] space-y-4">
-                <div className="flex flex-wrap sm:flex-nowrap items-center gap-5">
+              <div className="p-5 sm:p-6 border border-[#1B43D6] bg-[#F4F4F1] space-y-5">
+                <div className="flex flex-col md:flex-row items-center md:items-start gap-6">
                   <BankVietQrWidget
+                    size="large"
                     amount={confirmedOrder.totalAmount}
                     purpose={`SEVQR ${confirmedOrder.orderCode}`}
                   />
-                  <div className="space-y-1.5 text-xs flex-1">
-                    <p className="font-semibold text-[#1B43D6]">
-                      Quét VietQR VietinBank hoặc chuyển khoản đúng nội dung để xác nhận tự động
-                    </p>
-                    <p>
-                      Ngân hàng: <strong>{USER_RECEIVING_INFO.providerLabel}</strong> · BIN:{' '}
-                      <strong className="font-mono-tabular">{USER_RECEIVING_INFO.bankBin}</strong>
-                    </p>
-                    <p className="text-[#5A5A54]">
-                      Chủ tài khoản: <strong className="text-[#141413]">{USER_RECEIVING_INFO.accountHolder}</strong> ·{' '}
-                      {USER_RECEIVING_INFO.bankFullName}
-                    </p>
-                    <div className="flex flex-wrap items-center gap-3">
-                      <span className="font-mono-tabular">
-                        Số tài khoản:{' '}
-                        <strong>{USER_RECEIVING_INFO.accountNumber}</strong>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => copyText('stk', USER_RECEIVING_INFO.accountNumber)}
-                        className="px-2 py-0.5 bg-white border border-[#DCDCD6] inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Copy className="w-3 h-3" />
-                        <span>{copiedField === 'stk' ? 'Đã chép' : 'Chép mã'}</span>
-                      </button>
+                  <div className="w-full flex-1 space-y-3 text-xs">
+                    <div className="bg-white border border-[#DCDCD6] divide-y divide-[#ECECE7]">
+                      <div className="px-4 py-2.5 flex items-center justify-between gap-3">
+                        <span className="text-[#5A5A54]">Ngân hàng</span>
+                        <strong className="text-[#141413]">VietinBank</strong>
+                      </div>
+                      <div className="px-4 py-2.5 flex items-center justify-between gap-3">
+                        <span className="text-[#5A5A54]">Chủ tài khoản</span>
+                        <strong className="text-[#141413]">{USER_RECEIVING_INFO.accountHolder}</strong>
+                      </div>
+                      <div className="px-4 py-2.5 flex items-center justify-between gap-3">
+                        <span className="text-[#5A5A54]">Số tài khoản</span>
+                        <div className="flex items-center gap-2">
+                          <strong className="font-mono-tabular text-sm text-[#141413]">
+                            {USER_RECEIVING_INFO.accountNumber}
+                          </strong>
+                          <button
+                            type="button"
+                            onClick={() => copyText('stk', USER_RECEIVING_INFO.accountNumber)}
+                            className="px-2 py-1 bg-[#F4F4F1] border border-[#DCDCD6] hover:border-[#141413] inline-flex items-center gap-1 cursor-pointer text-[11px]"
+                          >
+                            <Copy className="w-3 h-3" />
+                            <span>{copiedField === 'stk' ? 'Đã chép' : 'Chép'}</span>
+                          </button>
+                        </div>
+                      </div>
+                      <div className="px-4 py-2.5 flex items-center justify-between gap-3">
+                        <span className="text-[#5A5A54]">Số tiền</span>
+                        <strong className="font-mono-tabular text-base text-[#141413]">
+                          {formatVnd(confirmedOrder.totalAmount)}
+                        </strong>
+                      </div>
+                      <div className="px-4 py-2.5 flex items-center justify-between gap-3">
+                        <span className="text-[#5A5A54]">Nội dung CK</span>
+                        <div className="flex items-center gap-2">
+                          <strong className="font-mono-tabular text-sm text-[#1B43D6]">
+                            SEVQR {confirmedOrder.orderCode}
+                          </strong>
+                          <button
+                            type="button"
+                            onClick={() => copyText('memo', `SEVQR ${confirmedOrder.orderCode}`)}
+                            className="px-2 py-1 bg-[#F4F4F1] border border-[#DCDCD6] hover:border-[#141413] inline-flex items-center gap-1 cursor-pointer text-[11px]"
+                          >
+                            <Copy className="w-3 h-3" />
+                            <span>{copiedField === 'memo' ? 'Đã chép' : 'Chép'}</span>
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-3">
-                      <span className="font-mono-tabular">
-                        Số tiền: <strong>{formatVnd(confirmedOrder.totalAmount)}</strong>
-                      </span>
-                      <span className="font-mono-tabular">
-                        Nội dung: <strong>SEVQR {confirmedOrder.orderCode}</strong>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => copyText('memo', `SEVQR ${confirmedOrder.orderCode}`)}
-                        className="px-2 py-0.5 bg-white border border-[#DCDCD6] inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Copy className="w-3 h-3" />
-                        <span>{copiedField === 'memo' ? 'Đã chép' : 'Chép nội dung'}</span>
-                      </button>
-                    </div>
+
                     <p className="text-[11px] text-[#5A5A54]">
-                      Lưu ý: Giữ nguyên tiền tố <strong className="text-[#141413]">SEVQR</strong> ở đầu nội dung chuyển khoản để VietinBank &amp; SePay tự động báo nhận tiền ngay lập tức.
+                      Giữ nguyên tiền tố <strong className="text-[#141413]">SEVQR</strong> để hệ thống tự động đối soát.
                     </p>
+
+                    <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-2 text-[#141413]">
+                        <Loader2 className="w-4 h-4 text-[#1B43D6] animate-spin shrink-0" />
+                        <span>Đang chờ xác nhận chuyển khoản...</span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={checkingPayment}
+                        onClick={() => void checkOrderPaymentStatus(true)}
+                        className="h-9 px-3.5 bg-white border border-[#141413] text-xs font-medium hover:bg-[#141413] hover:text-white transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${checkingPayment ? 'animate-spin' : ''}`} />
+                        <span>{checkingPayment ? 'Đang kiểm tra...' : 'Kiểm tra ngay'}</span>
+                      </button>
+                    </div>
+
+                    {!sepayConfigured && (
+                      <p className="text-[11px] text-[#5A5A54]">
+                        Đang chờ đồng bộ SePay; quản trị viên vẫn có thể xác nhận thủ công.
+                      </p>
+                    )}
+                    {paymentCheckNotice && (
+                      <p className="text-[11px] text-[#1B43D6]">{paymentCheckNotice}</p>
+                    )}
                   </div>
                 </div>
-
-                <div className="pt-3 border-t border-[#DCDCD6] flex flex-wrap items-center justify-between gap-3 text-xs">
-                  <div className="flex items-center gap-2 text-[#141413]">
-                    <Loader2 className="w-4 h-4 text-[#1B43D6] animate-spin shrink-0" />
-                    <span>
-                      Đang đồng bộ xác nhận tiền thật từ SePay VietinBank (tự động kiểm tra mỗi 3 giây)...
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={checkingPayment}
-                    onClick={() => void checkOrderPaymentStatus(true)}
-                    className="h-9 px-3.5 bg-white border border-[#141413] text-xs font-medium hover:bg-[#141413] hover:text-white transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${checkingPayment ? 'animate-spin' : ''}`} />
-                    <span>{checkingPayment ? 'Đang kiểm tra...' : 'Kiểm tra ngay'}</span>
-                  </button>
-                </div>
-
-                {!sepayConfigured && (
-                  <p className="text-[11px] text-[#5A5A54]">
-                    Lưu ý vận hành: Máy chủ đang chờ cấu hình biến môi trường SePay để xác nhận tự động; quản trị viên vẫn có thể đối soát thủ công từ Trang Quản Trị.
-                  </p>
-                )}
-                {paymentCheckNotice && (
-                  <p className="text-[11px] text-[#1B43D6]">{paymentCheckNotice}</p>
-                )}
               </div>
             )}
 
@@ -918,16 +933,16 @@ export function CheckoutModal({
             {/* Left Form */}
             <div className="lg:col-span-7 p-6 sm:p-8 bg-white border-b lg:border-b-0 lg:border-r border-[#DCDCD6]">
               {!isSignedIn ? (
-                <div className="mb-6 p-4 border border-[#DCDCD6] bg-[#F4F4F1] flex flex-wrap items-center justify-between gap-3">
+                <div className="mb-5 p-3.5 border border-[#DCDCD6] bg-[#F4F4F1] flex flex-wrap items-center justify-between gap-3">
                   <p className="text-xs text-[#3A3A35]">
-                    Đăng nhập bằng Google hoặc tài khoản Email để lưu đơn hàng lên đám mây, đồng bộ trạng thái thanh toán và yêu cầu đổi/trả trong 30 ngày.
+                    Đăng nhập để lưu đơn hàng và theo dõi bảo hành, đổi trả.
                   </p>
                   <button
                     type="button"
                     onClick={onSignIn}
                     className="px-3.5 py-2 bg-[#141413] text-white text-xs font-medium hover:bg-[#1B43D6] cursor-pointer whitespace-nowrap"
                   >
-                    Đăng nhập nhanh
+                    Đăng nhập
                   </button>
                 </div>
               ) : (
@@ -1266,14 +1281,14 @@ export function CheckoutModal({
                       [
                         {
                           id: 'BANK_TRANSFER' as const,
-                          title: 'Chuyển khoản VietinBank / VietQR (Xác nhận tự động)',
-                          desc: 'Quét mã VietQR VietinBank tự động điền số tiền & mã đơn. Ngay khi nhận được tiền thật qua SePay Webhook, hệ thống báo Thanh toán thành công và xuất vận đơn ngay.',
+                          title: 'Chuyển khoản VietinBank VietQR',
+                          desc: 'Quét mã QR, hệ thống tự động xác nhận ngay khi nhận được tiền.',
                           Icon: Landmark,
                         },
                         {
                           id: 'COD' as const,
                           title: 'Thanh toán khi nhận hàng (COD)',
-                          desc: 'Kiểm tra ngoại quan thùng gỗ/hộp đóng gói trước khi thanh toán trực tiếp cho bưu tá Giao Hàng Nhanh (GHN).',
+                          desc: 'Thanh toán trực tiếp cho nhân viên giao hàng GHN.',
                           Icon: Truck,
                         },
                       ]
@@ -1298,21 +1313,14 @@ export function CheckoutModal({
                   </div>
 
                   {paymentMethod === 'BANK_TRANSFER' && (
-                    <div className="p-4 border border-[#1B43D6]/40 bg-[#F9F9F7] flex flex-wrap sm:flex-nowrap items-center gap-4 text-xs">
-                      <BankVietQrWidget amount={totalAmount} purpose={transferMemo} />
-                      <div className="space-y-1.5 flex-1">
+                    <div className="p-4 border border-[#1B43D6]/40 bg-[#F9F9F7] flex flex-col sm:flex-row items-center gap-5 text-xs">
+                      <BankVietQrWidget size="preview" amount={totalAmount} purpose={transferMemo} />
+                      <div className="w-full space-y-2 flex-1">
                         <p className="font-semibold text-[#141413]">
-                          {USER_RECEIVING_INFO.providerLabel} · BIN {USER_RECEIVING_INFO.bankBin}
-                        </p>
-                        <p className="text-[#5A5A54]">
-                          Chủ TK:{' '}
-                          <strong className="text-[#141413]">
-                            {USER_RECEIVING_INFO.accountHolder}
-                          </strong>{' '}
-                          · {USER_RECEIVING_INFO.bankFullName}
+                          VietinBank · {USER_RECEIVING_INFO.accountHolder}
                         </p>
                         <div className="flex flex-wrap items-center gap-2 font-mono-tabular text-[#3A3A35]">
-                          <span>Số tài khoản: {USER_RECEIVING_INFO.accountNumber}</span>
+                          <span>STK: <strong>{USER_RECEIVING_INFO.accountNumber}</strong></span>
                           <button
                             type="button"
                             onClick={() => copyText('stk2', USER_RECEIVING_INFO.accountNumber)}
@@ -1321,11 +1329,11 @@ export function CheckoutModal({
                             {copiedField === 'stk2' ? 'Đã chép' : 'Chép'}
                           </button>
                         </div>
-                        <p className="font-mono-tabular text-[#1B43D6]">
-                          Số tiền: {formatVnd(totalAmount)} · Nội dung: {transferMemo}
+                        <p className="font-mono-tabular text-[#1B43D6] font-medium">
+                          {formatVnd(totalAmount)} · {transferMemo}
                         </p>
                         <p className="text-[11px] text-[#5A5A54]">
-                          Bấm "Xác nhận đặt hàng" bên dưới để khóa mã đơn #{pendingOrderCode} và bật chế độ chờ nhận tiền tự động.
+                          Bấm "Xác nhận đặt hàng" để khóa mã đơn và kích hoạt tự động kiểm tra tiền vào.
                         </p>
                       </div>
                     </div>

@@ -58,21 +58,16 @@ export function AdminVoucherPanel({
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="font-display text-2xl font-semibold text-[#141413]">
-            Quản lý mã giảm giá &amp; Ưu đãi
-          </h2>
-          <p className="text-xs text-[#5A5A54]">
-            Tạo mới, bật/tắt hoặc kiểm soát số lượt dùng mã khuyến mãi trên toàn cửa hàng.
-          </p>
-        </div>
+        <h2 className="font-display text-2xl font-semibold text-[#141413]">
+          Mã ưu đãi
+        </h2>
         <button
           type="button"
           onClick={() => setShowForm((v) => !v)}
           className="h-10 px-4 bg-[#1B43D6] text-white text-xs font-medium hover:bg-[#141413] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>{showForm ? 'Đóng biểu mẫu' : 'Tạo mã ưu đãi mới'}</span>
+          <span>{showForm ? 'Đóng' : 'Tạo mã ưu đãi'}</span>
         </button>
       </div>
 

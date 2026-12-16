@@ -121,15 +121,10 @@ export function ShopTheRoomSection({
       id="lookbook"
       className="mx-auto max-w-[1320px] px-4 sm:px-8 pb-16 sm:pb-24 space-y-6"
     >
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#DCDCD6] pb-5">
-        <div>
-          <p className="text-xs font-medium text-[#5A5A54]">
-            Phối cảnh không gian thực tế · Căn hộ Thảo Điền
-          </p>
-          <h2 className="mt-1 font-display text-3xl sm:text-4xl font-semibold text-[#141413]">
-            Mua theo không gian (Shop the Room)
-          </h2>
-        </div>
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#DCDCD6] pb-4">
+        <h2 className="font-display text-3xl sm:text-4xl font-semibold text-[#141413]">
+          Phối cảnh không gian
+        </h2>
         <button
           type="button"
           onClick={() => {
@@ -138,7 +133,7 @@ export function ShopTheRoomSection({
           }}
           className="h-10 px-4 border border-[#141413] bg-white text-xs font-medium text-[#141413] hover:bg-[#141413] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
         >
-          {showBespokeForm ? 'Đóng yêu cầu đặt riêng' : 'Đặt kích thước riêng tại xưởng'}
+          {showBespokeForm ? 'Đóng' : 'Đặt kích thước riêng'}
         </button>
       </div>
 
@@ -335,22 +330,19 @@ export function ShopTheRoomSection({
           <div className="p-4 bg-[#F4F4F1] border border-[#DCDCD6] space-y-3">
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-[#141413]">
-                Trọn bộ phối cảnh ({bundleItems.length} món)
+                Trọn bộ ({bundleItems.length} món)
               </span>
               <span className="font-mono-tabular font-semibold text-[#141413]">
                 {formatVnd(bundleTotal)}
               </span>
             </div>
-            <p className="text-[11px] text-[#5A5A54]">
-              Thêm đồng thời toàn bộ sản phẩm còn hàng trong phối cảnh phòng khách vào giỏ (nhập thêm mã HIEN10 giảm 10%).
-            </p>
             <button
               type="button"
               disabled={bundleItems.length === 0}
               onClick={() => onAddBundleToCart(bundleItems)}
               className="w-full h-10 bg-[#1B43D6] text-white text-xs font-medium hover:bg-[#141413] transition-colors cursor-pointer disabled:opacity-40"
             >
-              Thêm trọn bộ {bundleItems.length} món vào giỏ
+              Thêm trọn bộ vào giỏ
             </button>
           </div>
         </div>

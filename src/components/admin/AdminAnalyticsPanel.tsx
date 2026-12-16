@@ -139,16 +139,15 @@ export function AdminAnalyticsPanel({
     <div className="space-y-6">
       {/* Range Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="flex items-baseline gap-3">
           <h2 className="font-display text-2xl font-semibold text-[#141413]">
-            Hiệu suất kinh doanh &amp; Tồn kho
+            Hiệu suất kinh doanh
           </h2>
-          <p className="text-xs text-[#5A5A54]">
-            Dữ liệu tổng hợp trực tiếp từ đơn hàng Firestore
-            {analytics.latestOrderDate
-              ? ` · Đơn gần nhất: ${formatShortDate(analytics.latestOrderDate)}`
-              : ''}
-          </p>
+          {analytics.latestOrderDate && (
+            <span className="text-xs font-mono-tabular text-[#5A5A54]">
+              Đơn gần nhất: {formatShortDate(analytics.latestOrderDate)}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center border border-[#DCDCD6] bg-white">
