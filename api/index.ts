@@ -514,9 +514,157 @@ async function verifyAdminRequest(
 }
 
 // GHN API Helpers & 6-hour Master Data Cache
+const GHN_EVENTS_PATH = path.join(DATA_DIR, 'ghn-events.json');
+
+type StoreOrderStatus = 'CONFIRMED' | 'PREPARING' | 'SHIPPING' | 'DELIVERED' | 'CANCELLED';
+
+export interface GhnWebhookEventRecord {
+  id: string;
+  trackingCode: string;
+  clientOrderCode: string;
+  shopId: number;
+  ghnStatus: string;
+  ghnStatusLabel: string;
+  mappedStatus: StoreOrderStatus | null;
+  type: string;
+  description: string;
+  reason: string;
+  codAmount: number;
+  expectedDeliveryTime: string;
+  eventTimeIso: string;
+  receivedAtIso: string;
+  verified: boolean;
+  source: 'ghn_webhook' | 'ghn_api' | 'ghn_test_sim';
+}
+
+interface GhnLedgerState {
+  byTrackingCode: Record<string, GhnWebhookEventRecord>;
+  byOrderCode: Record<string, GhnWebhookEventRecord>;
+  recentEvents: GhnWebhookEventRecord[];
+}
+
+function readGhnLedger(): GhnLedgerState {
+  try {
+    if (!fs.existsSync(GHN_EVENTS_PATH)) {
+      return { byTrackingCode: {}, byOrderCode: {}, recentEvents: [] };
+    }
+    const raw = fs.readFileSync(GHN_EVENTS_PATH, 'utf8');
+    const parsed = JSON.parse(raw) as Partial<GhnLedgerState>;
+    return {
+      byTrackingCode: parsed.byTrackingCode || {},
+      byOrderCode: parsed.byOrderCode || {},
+      recentEvents: Array.isArray(parsed.recentEvents) ? parsed.recentEvents.slice(0, 80) : [],
+    };
+  } catch {
+    return { byTrackingCode: {}, byOrderCode: {}, recentEvents: [] };
+  }
+}
+
+function writeGhnLedger(state: GhnLedgerState): void {
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    fs.writeFileSync(GHN_EVENTS_PATH, JSON.stringify(state, null, 2), 'utf8');
+  } catch {
+    // Ephemeral serverless environments may disallow persistent writes outside /tmp
+  }
+}
+
+const ghnLedger: GhnLedgerState = readGhnLedger();
+
+const GHN_STATUS_LABELS: Record<string, string> = {
+  ready_to_pick: 'Chờ bưu tá GHN lấy hàng',
+  picking: 'Bưu tá đang đến lấy hàng',
+  money_collect_picking: 'Đang tương tác người gửi lấy hàng',
+  picked: 'GHN đã nhận kiện hàng',
+  storing: 'Hàng đang lưu kho trung chuyển GHN',
+  transporting: 'Đang luân chuyển liên vùng',
+  sorting: 'Đang phân loại tại bưu cục giao',
+  delivering: 'Bưu tá đang đi giao cho khách',
+  money_collect_delivering: 'Đang giao hàng & thu hộ COD',
+  delivered: 'GHN đã giao thành công',
+  delivery_fail: 'Giao hàng chưa thành công (sẽ hẹn lại)',
+  waiting_to_return: 'Chờ xác nhận hoàn hàng',
+  return: 'Đang chuyển hoàn',
+  return_transporting: 'Đang luân chuyển hoàn hàng',
+  return_sorting: 'Đang phân loại hoàn hàng',
+  returning: 'Đang giao trả lại xưởng',
+  return_fail: 'Chuyển hoàn chưa thành công',
+  returned: 'Đã hoàn về xưởng',
+  cancel: 'Vận đơn đã hủy',
+  exception: 'Đơn gặp ngoại lệ xử lý',
+  damage: 'Hàng hóa hư hỏng',
+  lost: 'Thất lạc hàng hóa',
+};
+
+function getGhnStatusLabel(rawStatus: string): string {
+  const key = rawStatus.trim().toLowerCase();
+  return GHN_STATUS_LABELS[key] || (rawStatus ? `GHN: ${rawStatus}` : 'Cập nhật GHN');
+}
+
+function mapGhnStatusToOrderStatus(rawStatus: string): StoreOrderStatus | null {
+  const key = rawStatus.trim().toLowerCase();
+  if (!key) return null;
+  if (key === 'ready_to_pick' || key === 'picking' || key === 'money_collect_picking') {
+    return 'PREPARING';
+  }
+  if (
+    key === 'picked' ||
+    key === 'storing' ||
+    key === 'transporting' ||
+    key === 'sorting' ||
+    key === 'delivering' ||
+    key === 'money_collect_delivering' ||
+    key === 'delivery_fail' ||
+    key === 'waiting_to_return' ||
+    key === 'return' ||
+    key === 'return_transporting' ||
+    key === 'return_sorting' ||
+    key === 'returning' ||
+    key === 'return_fail' ||
+    key === 'exception' ||
+    key === 'damage' ||
+    key === 'lost'
+  ) {
+    return 'SHIPPING';
+  }
+  if (key === 'delivered') {
+    return 'DELIVERED';
+  }
+  if (key === 'cancel' || key === 'returned') {
+    return 'CANCELLED';
+  }
+  return null;
+}
+
+function recordGhnEvent(event: GhnWebhookEventRecord): void {
+  if (event.verified) {
+    if (event.trackingCode) {
+      ghnLedger.byTrackingCode[event.trackingCode] = event;
+    }
+    if (event.clientOrderCode) {
+      ghnLedger.byOrderCode[event.clientOrderCode] = event;
+    }
+  }
+  ghnLedger.recentEvents.unshift(event);
+  if (ghnLedger.recentEvents.length > 80) {
+    ghnLedger.recentEvents = ghnLedger.recentEvents.slice(0, 80);
+  }
+  writeGhnLedger(ghnLedger);
+}
+
+const GHN_WEBHOOK_SECRET_KEYS = [
+  'GHN_WEBHOOK_SECRET',
+  'GHN_WEBHOOK_API_KEY',
+  'VITE_GHN_WEBHOOK_SECRET',
+];
+
 function getGhnConfig() {
   const tokenRes = readEnvWithAliases('GHN_TOKEN', 'VITE_GHN_TOKEN');
   const shopIdRes = readEnvWithAliases('GHN_SHOP_ID', 'VITE_GHN_SHOP_ID');
+  const webhookSecrets = readAllUniqueEnvValues(...GHN_WEBHOOK_SECRET_KEYS);
+  const webhookSecretRes = readEnvWithAliases(...GHN_WEBHOOK_SECRET_KEYS);
   const token = tokenRes.value;
   const shopIdRaw = shopIdRes.value;
   const shopId = Number.parseInt(shopIdRaw, 10);
@@ -530,6 +678,9 @@ function getGhnConfig() {
   return {
     configured: Boolean(token && Number.isFinite(shopId) && shopId > 0),
     hasToken: Boolean(token),
+    hasWebhookSecret: webhookSecrets.length > 0,
+    webhookSecrets,
+    webhookSecretMatchedKey: webhookSecretRes.matchedKey,
     tokenMatchedKey: tokenRes.matchedKey,
     shopIdMatchedKey: shopIdRes.matchedKey,
     token,
@@ -539,6 +690,71 @@ function getGhnConfig() {
     fromDistrictId,
     fromWardCode,
   };
+}
+
+function verifyGhnWebhookSecretHeader(req: Request, configuredSecrets: string[]): boolean {
+  if (configuredSecrets.length === 0) return false;
+  const authHeader = String(req.headers.authorization || '').trim();
+  const candidates = [
+    String(req.headers['x-ghn-webhook-secret'] || '').trim(),
+    String(req.headers['x-webhook-secret'] || '').trim(),
+    String(req.headers['x-api-key'] || '').trim(),
+    String(req.headers.token || '').trim(),
+    authHeader.replace(/^Bearer\s+/i, '').replace(/^Apikey\s+/i, '').trim(),
+  ].filter(Boolean);
+
+  for (const provided of candidates) {
+    for (const secret of configuredSecrets) {
+      if (safeCompareSecret(provided, secret)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+async function fetchLiveGhnOrderDetail(
+  ghn: ReturnType<typeof getGhnConfig>,
+  trackingCode: string,
+): Promise<{
+  ok: boolean;
+  status?: string;
+  leadtime?: string;
+  log?: Array<{ status?: string; updated_date?: string }>;
+}> {
+  if (!ghn.hasToken || !trackingCode) {
+    return { ok: false };
+  }
+  try {
+    const resp = await fetch(`${ghn.baseUrl}/v2/shipping-order/detail`, {
+      method: 'POST',
+      headers: {
+        Token: ghn.token,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ order_code: trackingCode }),
+      signal: AbortSignal.timeout(5500),
+    });
+    const json = (await resp.json()) as {
+      code?: number;
+      data?: {
+        status?: string;
+        leadtime?: string;
+        log?: Array<{ status?: string; updated_date?: string }>;
+      };
+    };
+    if (resp.ok && json.code === 200 && json.data) {
+      return {
+        ok: true,
+        status: json.data.status || '',
+        leadtime: json.data.leadtime || '',
+        log: Array.isArray(json.data.log) ? json.data.log : [],
+      };
+    }
+    return { ok: false };
+  } catch {
+    return { ok: false };
+  }
 }
 
 interface GhnProvince {
@@ -600,11 +816,16 @@ export function createApiApp(): Express {
       sepayApiConfigured: sepay.hasApiToken,
       sepayAccountNumber: sepay.accountNumber,
       ghnConfigured: ghn.configured,
+      ghnTokenConfigured: ghn.hasToken,
+      ghnShopIdConfigured: ghn.shopId > 0,
+      ghnWebhookSecretConfigured: ghn.hasWebhookSecret,
       ghnEnv: ghn.env,
       fromDistrictId: ghn.fromDistrictId,
       fromWardCode: ghn.fromWardCode,
       appUrl: sanitizeEnvValue(process.env.APP_URL),
       webhookPath: '/api/webhooks/sepay',
+      ghnWebhookPath: '/api/webhooks/ghn',
+      ghnRecentWebhookCount: ghnLedger.recentEvents.length,
       runtime: process.env.VERCEL ? 'vercel' : 'node',
       vercelEnv: sanitizeEnvValue(process.env.VERCEL_ENV),
       vercelUrl: sanitizeEnvValue(process.env.VERCEL_URL),
@@ -614,6 +835,7 @@ export function createApiApp(): Express {
         sepayApiKey: sepay.apiTokenMatchedKey,
         ghnTokenKey: ghn.tokenMatchedKey,
         ghnShopIdKey: ghn.shopIdMatchedKey,
+        ghnWebhookSecretKey: ghn.webhookSecretMatchedKey,
       },
     });
   });
@@ -1158,40 +1380,429 @@ export function createApiApp(): Express {
       return;
     }
     const ghn = getGhnConfig();
+    const webhookMatch = ghnLedger.byTrackingCode[trackingCode];
+
     if (!ghn.hasToken) {
-      res.json({ configured: false });
-      return;
-    }
-    try {
-      const resp = await fetch(`${ghn.baseUrl}/v2/shipping-order/detail`, {
-        method: 'POST',
-        headers: {
-          Token: ghn.token,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ order_code: trackingCode }),
-      });
-      const json = (await resp.json()) as {
-        code?: number;
-        data?: {
-          status?: string;
-          leadtime?: string;
-          log?: Array<{ status?: string; updated_date?: string }>;
-        };
-      };
-      if (resp.ok && json.code === 200 && json.data) {
+      if (webhookMatch) {
         res.json({
           configured: true,
-          status: json.data.status || '',
-          expectedDeliveryTime: json.data.leadtime || '',
-          log: Array.isArray(json.data.log) ? json.data.log : [],
+          status: webhookMatch.ghnStatus,
+          ghnStatusLabel: webhookMatch.ghnStatusLabel,
+          mappedStatus: webhookMatch.mappedStatus,
+          expectedDeliveryTime: webhookMatch.expectedDeliveryTime || '',
+          log: [
+            {
+              status: webhookMatch.ghnStatus,
+              updated_date: webhookMatch.eventTimeIso,
+            },
+          ],
+          source: webhookMatch.source,
         });
         return;
       }
-      res.json({ configured: true, notFound: true });
-    } catch {
-      res.json({ configured: true, error: true });
+      res.json({ configured: false });
+      return;
     }
+
+    const detail = await fetchLiveGhnOrderDetail(ghn, trackingCode);
+    if (detail.ok && detail.status) {
+      const mapped = mapGhnStatusToOrderStatus(detail.status);
+      res.json({
+        configured: true,
+        status: detail.status,
+        ghnStatusLabel: getGhnStatusLabel(detail.status),
+        mappedStatus: mapped,
+        expectedDeliveryTime: detail.leadtime || webhookMatch?.expectedDeliveryTime || '',
+        log: detail.log || [],
+        source: 'ghn_api',
+      });
+      return;
+    }
+
+    if (webhookMatch) {
+      res.json({
+        configured: true,
+        status: webhookMatch.ghnStatus,
+        ghnStatusLabel: webhookMatch.ghnStatusLabel,
+        mappedStatus: webhookMatch.mappedStatus,
+        expectedDeliveryTime: webhookMatch.expectedDeliveryTime || '',
+        log: [
+          {
+            status: webhookMatch.ghnStatus,
+            updated_date: webhookMatch.eventTimeIso,
+          },
+        ],
+        source: webhookMatch.source,
+      });
+      return;
+    }
+
+    res.json({ configured: true, notFound: true });
+  });
+
+  // 10. GHN Webhook Receiver (Order Status Callback)
+  const handleGhnWebhook = async (req: Request, res: Response) => {
+    const ghn = getGhnConfig();
+    if (ghn.hasWebhookSecret && !verifyGhnWebhookSecretHeader(req, ghn.webhookSecrets)) {
+      res.status(401).json({
+        success: false,
+        message: 'Unauthorized GHN Webhook (GHN_WEBHOOK_SECRET không khớp).',
+      });
+      return;
+    }
+
+    const body = (req.body || {}) as Record<string, unknown>;
+    const rawTracking = String(body.OrderCode || body.order_code || '').trim().toUpperCase();
+    const rawClientCode = String(
+      body.ClientOrderCode || body.client_order_code || '',
+    )
+      .trim()
+      .toUpperCase();
+    const rawStatus = String(body.Status || body.status || '').trim().toLowerCase();
+    const bodyShopId = Number(body.ShopID || body.shop_id || 0);
+
+    if (!rawTracking && !rawClientCode && !rawStatus) {
+      // Allow GHN portal URL reachability ping
+      res.status(200).json({ success: true, ping: true });
+      return;
+    }
+
+    if (ghn.shopId > 0 && Number.isFinite(bodyShopId) && bodyShopId > 0 && bodyShopId !== ghn.shopId) {
+      res.status(403).json({
+        success: false,
+        message: 'ShopID trong webhook không khớp với GHN_SHOP_ID đang cấu hình.',
+      });
+      return;
+    }
+
+    const safeTracking = /^[A-Z0-9\-]{2,32}$/.test(rawTracking) ? rawTracking : '';
+    const safeClientCode = isValidOrderCode(rawClientCode) ? rawClientCode : '';
+    let authoritativeStatus = rawStatus.slice(0, 48);
+    let expectedDeliveryTime = '';
+    let verified = ghn.hasWebhookSecret;
+
+    // Cross-verify against GHN API when GHN_WEBHOOK_SECRET is not set
+    if (!verified && ghn.hasToken && safeTracking) {
+      const liveDetail = await fetchLiveGhnOrderDetail(ghn, safeTracking);
+      if (liveDetail.ok && liveDetail.status) {
+        authoritativeStatus = liveDetail.status.trim().toLowerCase().slice(0, 48);
+        expectedDeliveryTime = liveDetail.leadtime || '';
+        verified = true;
+      }
+    }
+
+    const mappedStatus = mapGhnStatusToOrderStatus(authoritativeStatus);
+    const eventTimeRaw = String(body.Time || body.time || '').trim();
+    const parsedTime = eventTimeRaw ? new Date(eventTimeRaw) : new Date();
+    const eventTimeIso = Number.isNaN(parsedTime.getTime())
+      ? new Date().toISOString()
+      : parsedTime.toISOString();
+
+    const eventRecord: GhnWebhookEventRecord = {
+      id: `GHN-${Date.now()}-${Math.floor(100 + Math.random() * 899)}`,
+      trackingCode: safeTracking,
+      clientOrderCode: safeClientCode,
+      shopId: Number.isFinite(bodyShopId) ? bodyShopId : 0,
+      ghnStatus: authoritativeStatus || 'unknown',
+      ghnStatusLabel: getGhnStatusLabel(authoritativeStatus),
+      mappedStatus,
+      type: String(body.Type || body.type || 'switch_status').slice(0, 32),
+      description: String(body.Description || body.description || '').slice(0, 200),
+      reason: String(body.Reason || body.reason || '').slice(0, 200),
+      codAmount: Math.max(0, Math.round(Number(body.CODAmount || 0) || 0)),
+      expectedDeliveryTime,
+      eventTimeIso,
+      receivedAtIso: new Date().toISOString(),
+      verified,
+      source: 'ghn_webhook',
+    };
+
+    recordGhnEvent(eventRecord);
+    res.status(200).json({
+      success: true,
+      verified,
+      trackingCode: eventRecord.trackingCode,
+      clientOrderCode: eventRecord.clientOrderCode,
+      ghnStatus: eventRecord.ghnStatus,
+      mappedStatus: eventRecord.mappedStatus,
+    });
+  };
+
+  app.post('/api/webhooks/ghn', (req, res) => {
+    void handleGhnWebhook(req, res);
+  });
+
+  // Compatibility alias if developer.ghn.vn still points to /api/webhooks
+  app.post('/api/webhooks', (req, res) => {
+    void handleGhnWebhook(req, res);
+  });
+
+  // 11. Admin: GHN Connection & ShopID Diagnostic Self-Test
+  app.post('/api/shipping/ghn/test', verifyAdminRequest, async (_req, res) => {
+    const ghn = getGhnConfig();
+    if (!ghn.hasToken) {
+      res.json({
+        ok: false,
+        ghnEnv: ghn.env,
+        tokenValid: false,
+        shopIdConfigured: ghn.shopId > 0,
+        shopIdMatched: false,
+        shops: [],
+        message: process.env.VERCEL
+          ? `Máy chủ Vercel (${sanitizeEnvValue(process.env.VERCEL_ENV) || 'unknown'}) chưa nhận được biến GHN_TOKEN.`
+          : 'Máy chủ chưa có biến GHN_TOKEN.',
+      });
+      return;
+    }
+
+    try {
+      const shopResp = await fetch(`${ghn.baseUrl}/v2/shop/all?offset=0&limit=20`, {
+        method: 'GET',
+        headers: { Token: ghn.token, 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(7000),
+      });
+      const shopJson = (await shopResp.json()) as {
+        code?: number;
+        message?: string;
+        data?: {
+          shops?: Array<{
+            _id?: number;
+            name?: string;
+            phone?: string;
+            address?: string;
+            status?: number;
+          }>;
+        };
+      };
+
+      if (!shopResp.ok || shopJson.code !== 200) {
+        res.json({
+          ok: false,
+          ghnEnv: ghn.env,
+          tokenValid: false,
+          shopIdConfigured: ghn.shopId > 0,
+          shopIdMatched: false,
+          shops: [],
+          message:
+            ghn.env === 'production'
+              ? `GHN Production từ chối token (${shopJson.message || `HTTP ${shopResp.status}`}). Nếu bạn đang dùng token từ developer.ghn.vn (Staging), hãy thêm biến GHN_ENV=sandbox trên Vercel.`
+              : `GHN ${ghn.env} từ chối token (${shopJson.message || `HTTP ${shopResp.status}`}).`,
+        });
+        return;
+      }
+
+      const rawShops = Array.isArray(shopJson.data?.shops) ? shopJson.data.shops : [];
+      const shops = rawShops.map((s) => ({
+        shopId: Number(s._id || 0),
+        name: String(s.name || 'Cửa hàng GHN'),
+        phone: String(s.phone || ''),
+        address: String(s.address || ''),
+      }));
+      const shopIdMatched = ghn.shopId > 0 && shops.some((s) => s.shopId === ghn.shopId);
+
+      let message = `Kết nối GHN (${ghn.env === 'sandbox' ? 'Thử nghiệm Staging' : 'Thực tế Production'}) thành công · Tìm thấy ${shops.length} cửa hàng.`;
+      if (ghn.shopId <= 0) {
+        message += ' Chưa nhập GHN_SHOP_ID — hãy chọn đúng ShopID trong danh sách bên dưới.';
+      } else if (!shopIdMatched && shops.length > 0) {
+        message += ` Lưu ý: GHN_SHOP_ID hiện tại (${ghn.shopId}) chưa khớp danh sách shop của token này.`;
+      }
+
+      res.json({
+        ok: ghn.shopId > 0 ? shopIdMatched || shops.length === 0 : false,
+        ghnEnv: ghn.env,
+        tokenValid: true,
+        shopIdConfigured: ghn.shopId > 0,
+        shopIdMatched,
+        shops,
+        message,
+      });
+    } catch {
+      res.json({
+        ok: false,
+        ghnEnv: ghn.env,
+        tokenValid: false,
+        shopIdConfigured: ghn.shopId > 0,
+        shopIdMatched: false,
+        shops: [],
+        message: 'Không thể kết nối tới máy chủ Giao Hàng Nhanh (timeout hoặc lỗi mạng).',
+      });
+    }
+  });
+
+  // 12. Admin: Recent GHN Webhook Events Log
+  app.get('/api/shipping/ghn/webhook-logs', verifyAdminRequest, (_req, res) => {
+    const ghn = getGhnConfig();
+    res.json({
+      ghnEnv: ghn.env,
+      ghnConfigured: ghn.configured,
+      ghnWebhookSecretConfigured: ghn.hasWebhookSecret,
+      events: ghnLedger.recentEvents.slice(0, 25),
+    });
+  });
+
+  // 13. Admin: Sync Orders From Verified GHN Webhooks & Live GHN API
+  app.post('/api/shipping/ghn/sync', verifyAdminRequest, async (req, res) => {
+    const ghn = getGhnConfig();
+    interface SyncTarget {
+      orderId: string;
+      orderCode: string;
+      trackingCode: string;
+      currentStatus: string;
+    }
+    const rawOrders: unknown[] = Array.isArray(req.body?.orders) ? req.body.orders : [];
+    const targets: SyncTarget[] = rawOrders.slice(0, 40).map((item: unknown) => {
+      const rec = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+      return {
+        orderId: String(rec.orderId || '').trim(),
+        orderCode: String(rec.orderCode || '').trim().toUpperCase(),
+        trackingCode: String(rec.trackingCode || '').trim().toUpperCase(),
+        currentStatus: String(rec.status || '').trim().toUpperCase(),
+      };
+    });
+
+    interface SyncUpdateItem {
+      orderId: string;
+      orderCode: string;
+      trackingCode: string;
+      ghnStatus: string;
+      ghnStatusLabel: string;
+      mappedStatus: StoreOrderStatus | null;
+      expectedDeliveryTime: string;
+      updatedAtIso: string;
+      source: 'ghn_webhook' | 'ghn_api' | 'ghn_test_sim';
+    }
+
+    const updates: SyncUpdateItem[] = [];
+    const batchSize = 5;
+
+    for (let i = 0; i < targets.length; i += batchSize) {
+      const slice = targets.slice(i, i + batchSize);
+      const batchResults = await Promise.all(
+        slice.map(async (ord: SyncTarget): Promise<SyncUpdateItem | null> => {
+          if (!ord.orderId || !ord.orderCode) return null;
+
+          const webhookByTrack = ord.trackingCode
+            ? ghnLedger.byTrackingCode[ord.trackingCode]
+            : undefined;
+          const webhookByCode = ghnLedger.byOrderCode[ord.orderCode];
+          const webhookEvent = webhookByTrack || webhookByCode;
+
+          let liveDetail: Awaited<ReturnType<typeof fetchLiveGhnOrderDetail>> | null = null;
+          if (ghn.hasToken && ord.trackingCode) {
+            liveDetail = await fetchLiveGhnOrderDetail(ghn, ord.trackingCode);
+          }
+
+          if (liveDetail?.ok && liveDetail.status) {
+            const liveMapped = mapGhnStatusToOrderStatus(liveDetail.status);
+            // If a test simulation event is newer than live API for the same order in sandbox, prefer test sim
+            if (
+              webhookEvent &&
+              webhookEvent.source === 'ghn_test_sim' &&
+              ghn.env === 'sandbox'
+            ) {
+              return {
+                orderId: ord.orderId,
+                orderCode: ord.orderCode,
+                trackingCode: ord.trackingCode || webhookEvent.trackingCode,
+                ghnStatus: webhookEvent.ghnStatus,
+                ghnStatusLabel: webhookEvent.ghnStatusLabel,
+                mappedStatus: webhookEvent.mappedStatus,
+                expectedDeliveryTime: webhookEvent.expectedDeliveryTime || liveDetail.leadtime || '',
+                updatedAtIso: webhookEvent.receivedAtIso,
+                source: 'ghn_test_sim',
+              };
+            }
+            return {
+              orderId: ord.orderId,
+              orderCode: ord.orderCode,
+              trackingCode: ord.trackingCode,
+              ghnStatus: liveDetail.status,
+              ghnStatusLabel: getGhnStatusLabel(liveDetail.status),
+              mappedStatus: liveMapped,
+              expectedDeliveryTime: liveDetail.leadtime || '',
+              updatedAtIso: new Date().toISOString(),
+              source: 'ghn_api',
+            };
+          }
+
+          if (webhookEvent && webhookEvent.verified) {
+            return {
+              orderId: ord.orderId,
+              orderCode: ord.orderCode,
+              trackingCode: ord.trackingCode || webhookEvent.trackingCode,
+              ghnStatus: webhookEvent.ghnStatus,
+              ghnStatusLabel: webhookEvent.ghnStatusLabel,
+              mappedStatus: webhookEvent.mappedStatus,
+              expectedDeliveryTime: webhookEvent.expectedDeliveryTime || '',
+              updatedAtIso: webhookEvent.receivedAtIso,
+              source: webhookEvent.source,
+            };
+          }
+
+          return null;
+        }),
+      );
+
+      for (const item of batchResults) {
+        if (item) updates.push(item);
+      }
+    }
+
+    res.json({
+      ok: true,
+      configured: ghn.configured,
+      ghnEnv: ghn.env,
+      checkedCount: targets.length,
+      updates,
+    });
+  });
+
+  // 14. Admin: Safe Webhook Test Simulation (for Staging / Dry-Run Testing)
+  app.post('/api/shipping/ghn/simulate-webhook', verifyAdminRequest, (req, res) => {
+    const ghn = getGhnConfig();
+    const body = (req.body || {}) as Record<string, unknown>;
+    const orderCode = String(body.orderCode || '').trim().toUpperCase();
+    const trackingCode = String(body.trackingCode || '').trim().toUpperCase();
+    const ghnStatus = String(body.ghnStatus || '').trim().toLowerCase();
+
+    if (!isValidOrderCode(orderCode)) {
+      res.status(400).json({ message: 'Mã đơn hàng thử nghiệm không hợp lệ.' });
+      return;
+    }
+    const mappedStatus = mapGhnStatusToOrderStatus(ghnStatus);
+    if (!mappedStatus) {
+      res.status(400).json({ message: 'Trạng thái GHN thử nghiệm không hợp lệ.' });
+      return;
+    }
+
+    const safeTracking = /^[A-Z0-9\-]{2,32}$/.test(trackingCode)
+      ? trackingCode
+      : `TEST-${orderCode.slice(-6)}`;
+
+    const eventRecord: GhnWebhookEventRecord = {
+      id: `SIM-${Date.now()}-${Math.floor(100 + Math.random() * 899)}`,
+      trackingCode: safeTracking,
+      clientOrderCode: orderCode,
+      shopId: ghn.shopId || 0,
+      ghnStatus,
+      ghnStatusLabel: getGhnStatusLabel(ghnStatus),
+      mappedStatus,
+      type: 'switch_status',
+      description: `[TEST MÔ PHỎNG] ${getGhnStatusLabel(ghnStatus)}`,
+      reason: '',
+      codAmount: 0,
+      expectedDeliveryTime: '',
+      eventTimeIso: new Date().toISOString(),
+      receivedAtIso: new Date().toISOString(),
+      verified: true,
+      source: 'ghn_test_sim',
+    };
+
+    recordGhnEvent(eventRecord);
+    res.json({
+      ok: true,
+      event: eventRecord,
+    });
   });
 
   return app;

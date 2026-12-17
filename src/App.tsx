@@ -1251,36 +1251,36 @@ export default function App() {
     }
   };
 
-  const adjustVariantSoldCount = async (
-    items: OrderLineItem[],
-    direction: 1 | -1,
-  ) => {
-    for (const item of items) {
-      const saleKey = `${item.productId}__${item.variantId}`;
-      const saleRef = doc(db, 'product_sales', saleKey);
-      const currentSold = salesByKey[saleKey] ?? 0;
-      const nextSold = Math.max(0, currentSold + direction * item.quantity);
-      try {
-        const snap = await getDoc(saleRef);
-        if (snap.exists()) {
-          const existingSold = Number(snap.data().soldCount || 0);
-          await updateDoc(saleRef, {
-            soldCount: Math.max(0, existingSold + direction * item.quantity),
-            updatedAt: serverTimestamp(),
-          });
-        } else if (direction === 1) {
-          await setDoc(saleRef, {
-            productId: item.productId,
-            variantId: item.variantId,
-            soldCount: Math.min(99, Math.max(1, nextSold)),
-            updatedAt: serverTimestamp(),
-          });
+  const adjustVariantSoldCount = useCallback(
+    async (items: OrderLineItem[], direction: 1 | -1) => {
+      for (const item of items) {
+        const saleKey = `${item.productId}__${item.variantId}`;
+        const saleRef = doc(db, 'product_sales', saleKey);
+        const currentSold = salesByKey[saleKey] ?? 0;
+        const nextSold = Math.max(0, currentSold + direction * item.quantity);
+        try {
+          const snap = await getDoc(saleRef);
+          if (snap.exists()) {
+            const existingSold = Number(snap.data().soldCount || 0);
+            await updateDoc(saleRef, {
+              soldCount: Math.max(0, existingSold + direction * item.quantity),
+              updatedAt: serverTimestamp(),
+            });
+          } else if (direction === 1) {
+            await setDoc(saleRef, {
+              productId: item.productId,
+              variantId: item.variantId,
+              soldCount: Math.min(99, Math.max(1, nextSold)),
+              updatedAt: serverTimestamp(),
+            });
+          }
+        } catch (err) {
+          handleFirestoreError(err, OperationType.WRITE, `product_sales/${saleKey}`);
         }
-      } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, `product_sales/${saleKey}`);
       }
-    }
-  };
+    },
+    [salesByKey],
+  );
 
   const handlePlaceOrder = async (payload: {
     orderCode: string;
@@ -1525,6 +1525,117 @@ export default function App() {
   const handleGetAdminToken = useCallback(
     async () => (user ? user.getIdToken() : null),
     [user],
+  );
+
+  const handleSyncOrdersFromGhn = useCallback(
+    async (options?: { silent?: boolean }): Promise<{ checked: number; updated: number }> => {
+      if (!user || !isAdmin) return { checked: 0, updated: 0 };
+      const candidates = adminOrders
+        .filter((o) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED')
+        .slice(0, 40)
+        .map((o) => ({
+          orderId: o.id,
+          orderCode: o.orderCode,
+          trackingCode: o.trackingCode || '',
+          status: o.status,
+        }));
+      if (candidates.length === 0) return { checked: 0, updated: 0 };
+
+      const token = await user.getIdToken();
+      const resp = await fetch('/api/shipping/ghn/sync', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ orders: candidates }),
+      });
+      if (!resp.ok) {
+        throw new Error(`HTTP ${resp.status}`);
+      }
+
+      const data = (await resp.json()) as {
+        checkedCount?: number;
+        updates?: Array<{
+          orderId: string;
+          orderCode: string;
+          trackingCode?: string;
+          ghnStatus: string;
+          ghnStatusLabel: string;
+          mappedStatus: OrderStatus | null;
+          expectedDeliveryTime?: string;
+          source: string;
+        }>;
+      };
+
+      const updates = Array.isArray(data.updates) ? data.updates : [];
+      let updatedCount = 0;
+
+      for (const upd of updates) {
+        const current = adminOrders.find((o) => o.id === upd.orderId);
+        if (!current) continue;
+        const nextStatus = upd.mappedStatus;
+        const statusChanged = Boolean(nextStatus && nextStatus !== current.status);
+        const trackingChanged = Boolean(upd.trackingCode && !current.trackingCode);
+        const etaChanged = Boolean(
+          upd.expectedDeliveryTime && upd.expectedDeliveryTime !== current.expectedDeliveryIso,
+        );
+        const codDeliveredNow =
+          nextStatus === 'DELIVERED' &&
+          current.paymentMethod === 'COD' &&
+          current.paymentStatus !== 'PAID';
+
+        if (!statusChanged && !trackingChanged && !etaChanged && !codDeliveredNow) {
+          continue;
+        }
+
+        const orderPatch: Record<string, unknown> = {
+          updatedAt: serverTimestamp(),
+        };
+        const trackingPatch: Record<string, unknown> = {
+          updatedAt: serverTimestamp(),
+        };
+
+        if (statusChanged && nextStatus) {
+          orderPatch.status = nextStatus;
+          trackingPatch.status = nextStatus;
+        }
+        if (trackingChanged && upd.trackingCode) {
+          orderPatch.trackingCode = upd.trackingCode.slice(0, 64);
+          orderPatch.carrier = 'Giao Hàng Nhanh (GHN)';
+          trackingPatch.trackingCode = upd.trackingCode.slice(0, 64);
+          trackingPatch.carrier = 'Giao Hàng Nhanh (GHN)';
+        }
+        if (etaChanged && upd.expectedDeliveryTime) {
+          orderPatch.expectedDeliveryIso = upd.expectedDeliveryTime.slice(0, 48);
+          trackingPatch.expectedDeliveryIso = upd.expectedDeliveryTime.slice(0, 48);
+        }
+        if (codDeliveredNow) {
+          orderPatch.paymentStatus = 'PAID';
+          orderPatch.paidAmount = Math.max(0, Math.round(current.totalAmount));
+          orderPatch.paidAtIso = new Date().toISOString().slice(0, 48);
+          orderPatch.paymentGateway = 'COD · Giao Hàng Nhanh (GHN)';
+          orderPatch.paymentReferenceCode = (upd.trackingCode || current.orderCode).slice(0, 64);
+          trackingPatch.paymentStatus = 'PAID';
+        }
+
+        await updateDoc(doc(db, 'orders', current.id), orderPatch);
+        await updateDoc(doc(db, 'order_tracking', current.orderCode), trackingPatch).catch(
+          () => undefined,
+        );
+
+        if (nextStatus === 'CANCELLED' && current.status !== 'CANCELLED') {
+          await adjustVariantSoldCount(current.items, -1);
+        }
+        updatedCount += 1;
+      }
+
+      if (updatedCount > 0 && !options?.silent) {
+        showToast(`Đã tự động cập nhật ${updatedCount} đơn hàng theo GHN.`);
+      }
+      return { checked: data.checkedCount ?? candidates.length, updated: updatedCount };
+    },
+    [user, isAdmin, adminOrders, adjustVariantSoldCount, showToast],
   );
 
   const handleCancelOrder = async (orderId: string) => {
@@ -1979,6 +2090,7 @@ export default function App() {
             onResolveAfterSales={handleAdminResolveAfterSales}
             onConfirmOrderPayment={handleConfirmOrderPayment}
             onAttachGhnShipment={handleAttachGhnShipment}
+            onSyncOrdersFromGhn={handleSyncOrdersFromGhn}
             onSaveProductOverride={handleSaveProductOverride}
             onDeleteReview={handleDeleteReview}
             onSaveVoucher={handleSaveVoucher}

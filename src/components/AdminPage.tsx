@@ -97,12 +97,28 @@ interface AdminPageProps {
       expectedDeliveryIso?: string;
     },
   ) => Promise<void>;
+  onSyncOrdersFromGhn: (options?: {
+    silent?: boolean;
+  }) => Promise<{ checked: number; updated: number }>;
   onSaveProductOverride: (product: Product) => Promise<void>;
   onDeleteReview: (reviewId: string) => Promise<void>;
   onSaveVoucher: (voucher: VoucherRecord) => Promise<void>;
   onDeleteVoucher: (code: string) => Promise<void>;
   onUpdateInquiryStatus: (inquiryId: string, status: InquiryStatus) => Promise<void>;
   onDeleteInquiry: (inquiryId: string) => Promise<void>;
+}
+
+interface GhnWebhookLogEntry {
+  id: string;
+  trackingCode: string;
+  clientOrderCode: string;
+  ghnStatus: string;
+  ghnStatusLabel: string;
+  mappedStatus: OrderStatus | null;
+  description: string;
+  receivedAtIso: string;
+  verified: boolean;
+  source: 'ghn_webhook' | 'ghn_api' | 'ghn_test_sim';
 }
 
 const STATUS_LABELS: Record<OrderStatus, string> = {
@@ -138,6 +154,7 @@ export function AdminPage({
   onResolveAfterSales,
   onConfirmOrderPayment,
   onAttachGhnShipment,
+  onSyncOrdersFromGhn,
   onSaveProductOverride,
   onDeleteReview,
   onSaveVoucher,
@@ -175,7 +192,11 @@ export function AdminPage({
     sepayApiConfigured: boolean;
     sepayAccountNumber: string;
     ghnConfigured: boolean;
+    ghnTokenConfigured: boolean;
+    ghnShopIdConfigured: boolean;
+    ghnWebhookSecretConfigured: boolean;
     ghnEnv: string;
+    ghnRecentWebhookCount: number;
     fromDistrictId: number;
     fromWardCode: string;
     appUrl: string;
@@ -187,6 +208,7 @@ export function AdminPage({
       sepayApiKey: string | null;
       ghnTokenKey: string | null;
       ghnShopIdKey: string | null;
+      ghnWebhookSecretKey: string | null;
     };
   }>({
     sepayConfigured: false,
@@ -194,7 +216,11 @@ export function AdminPage({
     sepayApiConfigured: false,
     sepayAccountNumber: '103606120468',
     ghnConfigured: false,
+    ghnTokenConfigured: false,
+    ghnShopIdConfigured: false,
+    ghnWebhookSecretConfigured: false,
     ghnEnv: 'production',
+    ghnRecentWebhookCount: 0,
     fromDistrictId: 1463,
     fromWardCode: '21806',
     appUrl: '',
@@ -206,6 +232,7 @@ export function AdminPage({
       sepayApiKey: null,
       ghnTokenKey: null,
       ghnShopIdKey: null,
+      ghnWebhookSecretKey: null,
     },
   });
   const [showSetupGuide, setShowSetupGuide] = useState(false);
@@ -217,6 +244,19 @@ export function AdminPage({
     ok: boolean;
     message: string;
   } | null>(null);
+  const [testingGhnApi, setTestingGhnApi] = useState(false);
+  const [ghnTestResult, setGhnTestResult] = useState<{
+    ok: boolean;
+    ghnEnv: string;
+    message: string;
+    shops: Array<{ shopId: number; name: string; phone: string; address: string }>;
+  } | null>(null);
+  const [syncingGhnOrders, setSyncingGhnOrders] = useState(false);
+  const [ghnSyncSummary, setGhnSyncSummary] = useState<string | null>(null);
+  const [ghnWebhookLogs, setGhnWebhookLogs] = useState<GhnWebhookLogEntry[]>([]);
+  const [simOrderCode, setSimOrderCode] = useState('');
+  const [simGhnStatus, setSimGhnStatus] = useState('delivering');
+  const [simulatingWebhook, setSimulatingWebhook] = useState(false);
   const [showLedger, setShowLedger] = useState(false);
   const [ledgerTransactions, setLedgerTransactions] = useState<LedgerEntry[]>([]);
   const [loadingLedger, setLoadingLedger] = useState(false);
@@ -309,7 +349,11 @@ export function AdminPage({
         sepayApiConfigured?: boolean;
         sepayAccountNumber?: string;
         ghnConfigured?: boolean;
+        ghnTokenConfigured?: boolean;
+        ghnShopIdConfigured?: boolean;
+        ghnWebhookSecretConfigured?: boolean;
         ghnEnv?: string;
+        ghnRecentWebhookCount?: number;
         fromDistrictId?: number;
         fromWardCode?: string;
         appUrl?: string;
@@ -321,6 +365,7 @@ export function AdminPage({
           sepayApiKey?: string | null;
           ghnTokenKey?: string | null;
           ghnShopIdKey?: string | null;
+          ghnWebhookSecretKey?: string | null;
         };
       };
       const next = {
@@ -329,7 +374,11 @@ export function AdminPage({
         sepayApiConfigured: Boolean(data.sepayApiConfigured),
         sepayAccountNumber: data.sepayAccountNumber || '103606120468',
         ghnConfigured: Boolean(data.ghnConfigured),
+        ghnTokenConfigured: Boolean(data.ghnTokenConfigured),
+        ghnShopIdConfigured: Boolean(data.ghnShopIdConfigured),
+        ghnWebhookSecretConfigured: Boolean(data.ghnWebhookSecretConfigured),
         ghnEnv: data.ghnEnv || 'production',
+        ghnRecentWebhookCount: Number(data.ghnRecentWebhookCount || 0),
         fromDistrictId: Number(data.fromDistrictId || 1463),
         fromWardCode: data.fromWardCode || '21806',
         appUrl: data.appUrl || '',
@@ -341,6 +390,7 @@ export function AdminPage({
           sepayApiKey: data.matchedKeys?.sepayApiKey || null,
           ghnTokenKey: data.matchedKeys?.ghnTokenKey || null,
           ghnShopIdKey: data.matchedKeys?.ghnShopIdKey || null,
+          ghnWebhookSecretKey: data.matchedKeys?.ghnWebhookSecretKey || null,
         },
       };
       setIntegrationStatus(next);
@@ -353,6 +403,21 @@ export function AdminPage({
       setCheckingConfig(false);
     }
   }, []);
+
+  const loadGhnWebhookLogs = useCallback(async () => {
+    try {
+      const token = await onGetAdminToken();
+      if (!token) return;
+      const resp = await fetch('/api/shipping/ghn/webhook-logs', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!resp.ok) return;
+      const data = (await resp.json()) as { events?: GhnWebhookLogEntry[] };
+      setGhnWebhookLogs(Array.isArray(data.events) ? data.events : []);
+    } catch {
+      // Ignore transient log fetch failures
+    }
+  }, [onGetAdminToken]);
 
   const handleTestSepayApi = useCallback(async () => {
     setTestingSepayApi(true);
@@ -392,10 +457,162 @@ export function AdminPage({
     }
   }, [onGetAdminToken]);
 
+  const handleTestGhnApi = useCallback(async () => {
+    setTestingGhnApi(true);
+    setGhnTestResult(null);
+    try {
+      const token = await onGetAdminToken();
+      if (!token) {
+        setGhnTestResult({
+          ok: false,
+          ghnEnv: integrationStatus.ghnEnv,
+          message: 'Phiên đăng nhập Quản trị viên đã hết hạn. Vui lòng đăng nhập lại.',
+          shops: [],
+        });
+        return;
+      }
+      const resp = await fetch('/api/shipping/ghn/test', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!resp.ok) {
+        setGhnTestResult({
+          ok: false,
+          ghnEnv: integrationStatus.ghnEnv,
+          message: `Máy chủ phản hồi lỗi HTTP ${resp.status} khi kiểm tra GHN API.`,
+          shops: [],
+        });
+        return;
+      }
+      const data = (await resp.json()) as {
+        ok?: boolean;
+        ghnEnv?: string;
+        message?: string;
+        shops?: Array<{ shopId: number; name: string; phone: string; address: string }>;
+      };
+      setGhnTestResult({
+        ok: Boolean(data.ok),
+        ghnEnv: data.ghnEnv || integrationStatus.ghnEnv,
+        message: data.message || 'Đã hoàn tất kiểm tra GHN.',
+        shops: Array.isArray(data.shops) ? data.shops : [],
+      });
+    } catch {
+      setGhnTestResult({
+        ok: false,
+        ghnEnv: integrationStatus.ghnEnv,
+        message: 'Không thể gọi API kiểm tra GHN từ trình duyệt.',
+        shops: [],
+      });
+    } finally {
+      setTestingGhnApi(false);
+    }
+  }, [onGetAdminToken, integrationStatus.ghnEnv]);
+
+  const handleSyncGhnNow = useCallback(
+    async (silent = false) => {
+      setSyncingGhnOrders(true);
+      if (!silent) setGhnSyncSummary(null);
+      try {
+        const res = await onSyncOrdersFromGhn({ silent });
+        if (!silent) {
+          setGhnSyncSummary(
+            res.updated > 0
+              ? `Đã đồng bộ tự động ${res.updated} đơn hàng từ GHN.`
+              : `Đã kiểm tra ${res.checked} đơn đang xử lý — trạng thái hiện đã khớp với GHN.`,
+          );
+        }
+        if (showSetupGuide) {
+          void loadGhnWebhookLogs();
+        }
+      } catch {
+        if (!silent) {
+          setGhnSyncSummary('Không thể đồng bộ trạng thái từ GHN lúc này.');
+        }
+      } finally {
+        setSyncingGhnOrders(false);
+      }
+    },
+    [onSyncOrdersFromGhn, showSetupGuide, loadGhnWebhookLogs],
+  );
+
+  const handleSimulateGhnWebhook = useCallback(async () => {
+    const targetCode = (simOrderCode || orders[0]?.orderCode || '').trim().toUpperCase();
+    if (!targetCode) {
+      setGhnSyncSummary('Chưa có đơn hàng nào để chạy thử nghiệm Webhook GHN.');
+      return;
+    }
+    const matchedOrder = orders.find((o) => o.orderCode.toUpperCase() === targetCode);
+    setSimulatingWebhook(true);
+    setGhnSyncSummary(null);
+    try {
+      const token = await onGetAdminToken();
+      if (!token) return;
+      const resp = await fetch('/api/shipping/ghn/simulate-webhook', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          orderCode: targetCode,
+          trackingCode: matchedOrder?.trackingCode || '',
+          ghnStatus: simGhnStatus,
+        }),
+      });
+      if (!resp.ok) {
+        const err = (await resp.json().catch(() => ({}))) as { message?: string };
+        setGhnSyncSummary(err.message || 'Không thể chạy test mô phỏng Webhook GHN.');
+        return;
+      }
+      const syncRes = await onSyncOrdersFromGhn({ silent: false });
+      await loadGhnWebhookLogs();
+      setGhnSyncSummary(
+        `[TEST] Đã nhận webhook GHN "${simGhnStatus}" cho đơn #${targetCode} (${syncRes.updated > 0 ? 'đã tự động cập nhật trạng thái đơn' : 'đã ghi nhận log'}).`,
+      );
+    } finally {
+      setSimulatingWebhook(false);
+    }
+  }, [simOrderCode, simGhnStatus, orders, onGetAdminToken, onSyncOrdersFromGhn, loadGhnWebhookLogs]);
+
   useEffect(() => {
     if (!isAdmin) return;
     void fetchIntegrationStatus();
   }, [isAdmin, fetchIntegrationStatus]);
+
+  useEffect(() => {
+    if (!isAdmin || activeTab !== 'orders') return;
+    if (!simOrderCode && orders.length > 0) {
+      setSimOrderCode(orders[0].orderCode);
+    }
+  }, [isAdmin, activeTab, orders, simOrderCode]);
+
+  useEffect(() => {
+    if (!isAdmin || activeTab !== 'orders' || !showSetupGuide) return;
+    void loadGhnWebhookLogs();
+  }, [isAdmin, activeTab, showSetupGuide, loadGhnWebhookLogs]);
+
+  useEffect(() => {
+    if (!isAdmin || activeTab !== 'orders') return;
+    const hasSyncableOrders = orders.some(
+      (o) =>
+        o.status !== 'DELIVERED' &&
+        o.status !== 'CANCELLED' &&
+        (Boolean(o.trackingCode) || integrationStatus.ghnRecentWebhookCount > 0),
+    );
+    if (!hasSyncableOrders) return;
+
+    void onSyncOrdersFromGhn({ silent: true }).catch(() => undefined);
+    const timer = window.setInterval(() => {
+      void onSyncOrdersFromGhn({ silent: true }).catch(() => undefined);
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [
+    isAdmin,
+    activeTab,
+    orders,
+    integrationStatus.ghnRecentWebhookCount,
+    onSyncOrdersFromGhn,
+  ]);
 
   const copyConfigText = (id: string, val: string) => {
     void navigator.clipboard?.writeText(val);
@@ -934,7 +1151,7 @@ export function AdminPage({
           {/* TAB 2: ORDERS & FULFILLMENT */}
           {activeTab === 'orders' && (
             <div className="space-y-4">
-              {/* Compact Integration Readiness + SePay Ledger Toggle */}
+              {/* Compact Integration Readiness + GHN Sync + SePay Ledger Toggle */}
               <div className="px-4 py-3 bg-white border border-[#DCDCD6] flex flex-wrap items-center justify-between gap-3 text-xs">
                 <div className="flex flex-wrap items-center gap-4">
                   <span className="text-[#5A5A54]">
@@ -952,17 +1169,32 @@ export function AdminPage({
                     GHN:{' '}
                     <strong
                       className={
-                        integrationStatus.ghnConfigured ? 'text-emerald-700' : 'text-[#5A5A54]'
+                        integrationStatus.ghnConfigured
+                          ? integrationStatus.ghnEnv === 'sandbox'
+                            ? 'text-[#1B43D6]'
+                            : 'text-emerald-700'
+                          : 'text-[#5A5A54]'
                       }
                     >
                       {integrationStatus.ghnConfigured
-                        ? `Đã kết nối (${integrationStatus.ghnEnv})`
+                        ? integrationStatus.ghnEnv === 'sandbox'
+                          ? 'Thử nghiệm (Staging)'
+                          : 'Thực tế (Production)'
                         : 'Chưa cấu hình'}
                     </strong>
                   </span>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={syncingGhnOrders}
+                    onClick={() => void handleSyncGhnNow(false)}
+                    className="h-8 px-3 border border-[#DCDCD6] bg-white text-[#141413] text-xs font-medium hover:border-[#141413] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${syncingGhnOrders ? 'animate-spin' : ''}`} />
+                    <span>{syncingGhnOrders ? 'Đang đồng bộ...' : 'Đồng bộ GHN'}</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => setShowSetupGuide((v) => !v)}
@@ -989,6 +1221,19 @@ export function AdminPage({
                 </div>
               </div>
 
+              {ghnSyncSummary && (
+                <div className="px-4 py-2.5 bg-white border border-[#1B43D6]/40 text-xs text-[#1B43D6] flex items-center justify-between gap-2">
+                  <span>{ghnSyncSummary}</span>
+                  <button
+                    type="button"
+                    onClick={() => setGhnSyncSummary(null)}
+                    className="text-[#5A5A54] hover:text-[#141413] cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
               {showSetupGuide && (
                 <div className="bg-white border border-[#DCDCD6] p-4 space-y-3 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#ECECE7]">
@@ -1004,6 +1249,15 @@ export function AdminPage({
                       >
                         <RefreshCw className={`w-3 h-3 ${testingSepayApi ? 'animate-spin' : ''}`} />
                         <span>Kiểm tra SePay API</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={testingGhnApi}
+                        onClick={() => void handleTestGhnApi()}
+                        className="h-8 px-2.5 border border-[#141413] text-[#141413] hover:bg-[#141413] hover:text-white inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                      >
+                        <Truck className={`w-3 h-3 ${testingGhnApi ? 'animate-pulse' : ''}`} />
+                        <span>{testingGhnApi ? 'Đang kiểm tra...' : 'Kiểm tra GHN API'}</span>
                       </button>
                       <button
                         type="button"
@@ -1029,44 +1283,116 @@ export function AdminPage({
                     </div>
                   )}
 
+                  {ghnTestResult && (
+                    <div
+                      className={`p-2.5 border text-xs space-y-2 ${
+                        ghnTestResult.ok
+                          ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                          : 'bg-amber-50 border-amber-300 text-amber-900'
+                      }`}
+                    >
+                      <p className="font-medium">{ghnTestResult.message}</p>
+                      {ghnTestResult.shops.length > 0 && (
+                        <div className="space-y-1 pt-1 border-t border-black/10">
+                          <p className="text-[11px] font-semibold">
+                            Danh sách ShopID của tài khoản GHN ({ghnTestResult.ghnEnv}):
+                          </p>
+                          {ghnTestResult.shops.map((sh) => (
+                            <div
+                              key={sh.shopId}
+                              className="flex flex-wrap items-center justify-between gap-2 bg-white/80 px-2.5 py-1.5 border border-black/10"
+                            >
+                              <span>
+                                <strong className="font-mono-tabular text-[#1B43D6]">
+                                  ShopID: {sh.shopId}
+                                </strong>{' '}
+                                — {sh.name} {sh.phone ? `(${sh.phone})` : ''}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => copyConfigText(`shop-${sh.shopId}`, String(sh.shopId))}
+                                className="px-2 py-0.5 bg-white border border-[#DCDCD6] hover:border-[#141413] text-[11px] cursor-pointer"
+                              >
+                                {copiedKey === `shop-${sh.shopId}` ? 'Đã chép' : 'Chép ShopID'}
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {configFetchError && (
                     <div className="p-2.5 bg-red-50 border border-red-300 text-red-900 text-xs">
                       {configFetchError}
                     </div>
                   )}
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-[#F9F9F7] border border-[#ECECE7]">
-                    <span className="text-[#5A5A54]">Webhook SePay:</span>
-                    <div className="flex items-center gap-2">
-                      <code className="font-mono-tabular text-[#1B43D6] break-all">
-                        {(integrationStatus.appUrl ||
-                          (typeof window !== 'undefined' ? window.location.origin : '')) +
-                          '/api/webhooks/sepay'}
-                      </code>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          copyConfigText(
-                            'webhook',
-                            (integrationStatus.appUrl ||
-                              (typeof window !== 'undefined' ? window.location.origin : '')) +
-                              '/api/webhooks/sepay',
-                          )
-                        }
-                        className="px-2 py-1 bg-white border border-[#DCDCD6] hover:border-[#141413] inline-flex items-center gap-1 cursor-pointer text-[11px]"
-                      >
-                        <Copy className="w-3 h-3" />
-                        <span>{copiedKey === 'webhook' ? 'Đã chép' : 'Chép'}</span>
-                      </button>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-[#F9F9F7] border border-[#ECECE7]">
+                      <span className="text-[#5A5A54]">Webhook SePay:</span>
+                      <div className="flex items-center gap-2">
+                        <code className="font-mono-tabular text-[#1B43D6] break-all">
+                          {(integrationStatus.appUrl ||
+                            (typeof window !== 'undefined' ? window.location.origin : '')) +
+                            '/api/webhooks/sepay'}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            copyConfigText(
+                              'webhook',
+                              (integrationStatus.appUrl ||
+                                (typeof window !== 'undefined' ? window.location.origin : '')) +
+                                '/api/webhooks/sepay',
+                            )
+                          }
+                          className="px-2 py-1 bg-white border border-[#DCDCD6] hover:border-[#141413] inline-flex items-center gap-1 cursor-pointer text-[11px]"
+                        >
+                          <Copy className="w-3 h-3" />
+                          <span>{copiedKey === 'webhook' ? 'Đã chép' : 'Chép'}</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-[#F9F9F7] border border-[#ECECE7]">
+                      <span className="text-[#5A5A54]">Webhook GHN:</span>
+                      <div className="flex items-center gap-2">
+                        <code className="font-mono-tabular text-[#1B43D6] break-all">
+                          {(integrationStatus.appUrl ||
+                            (typeof window !== 'undefined' ? window.location.origin : '')) +
+                            '/api/webhooks/ghn'}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            copyConfigText(
+                              'ghn-webhook',
+                              (integrationStatus.appUrl ||
+                                (typeof window !== 'undefined' ? window.location.origin : '')) +
+                                '/api/webhooks/ghn',
+                            )
+                          }
+                          className="px-2 py-1 bg-white border border-[#DCDCD6] hover:border-[#141413] inline-flex items-center gap-1 cursor-pointer text-[11px]"
+                        >
+                          <Copy className="w-3 h-3" />
+                          <span>{copiedKey === 'ghn-webhook' ? 'Đã chép' : 'Chép'}</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
                     {[
                       { key: 'SEPAY_WEBHOOK_API_KEY', ok: integrationStatus.sepayWebhookConfigured },
                       { key: 'SEPAY_API_TOKEN', ok: integrationStatus.sepayApiConfigured },
-                      { key: 'GHN_TOKEN', ok: integrationStatus.ghnConfigured },
-                      { key: 'GHN_SHOP_ID', ok: integrationStatus.ghnConfigured },
+                      { key: 'GHN_TOKEN', ok: integrationStatus.ghnTokenConfigured },
+                      { key: 'GHN_SHOP_ID', ok: integrationStatus.ghnShopIdConfigured },
+                      {
+                        key: `GHN_ENV=${integrationStatus.ghnEnv}`,
+                        ok: true,
+                        label: integrationStatus.ghnEnv === 'sandbox' ? 'Thử nghiệm' : 'Thực tế',
+                      },
                     ].map((item) => (
                       <div
                         key={item.key}
@@ -1080,10 +1406,104 @@ export function AdminPage({
                             item.ok ? 'text-emerald-700' : 'text-amber-700'
                           }`}
                         >
-                          {item.ok ? 'Đã cài' : 'Thiếu'}
+                          {item.label || (item.ok ? 'Đã cài' : 'Thiếu')}
                         </span>
                       </div>
                     ))}
+                  </div>
+
+                  {/* GHN Sandbox Simulation + Webhook Log */}
+                  <div className="pt-3 border-t border-[#ECECE7] grid grid-cols-1 lg:grid-cols-12 gap-4">
+                    <div className="lg:col-span-5 p-3 bg-[#F9F9F7] border border-[#DCDCD6] space-y-2.5">
+                      <p className="font-semibold text-[#141413]">
+                        Test thử nghiệm tự động cập nhật đơn (GHN)
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <select
+                          value={simOrderCode}
+                          onChange={(e) => setSimOrderCode(e.target.value)}
+                          className="h-9 px-2.5 bg-white border border-[#DCDCD6] text-xs font-mono-tabular"
+                        >
+                          {orders.length === 0 ? (
+                            <option value="">Chưa có đơn hàng</option>
+                          ) : (
+                            orders.slice(0, 20).map((o) => (
+                              <option key={o.id} value={o.orderCode}>
+                                #{o.orderCode} ({STATUS_LABELS[o.status]})
+                              </option>
+                            ))
+                          )}
+                        </select>
+                        <select
+                          value={simGhnStatus}
+                          onChange={(e) => setSimGhnStatus(e.target.value)}
+                          className="h-9 px-2.5 bg-white border border-[#DCDCD6] text-xs"
+                        >
+                          <option value="picking">picking → Đang chuẩn bị</option>
+                          <option value="delivering">delivering → Đang giao hàng</option>
+                          <option value="delivered">delivered → Đã giao</option>
+                          <option value="cancel">cancel → Đã hủy</option>
+                        </select>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={simulatingWebhook || orders.length === 0}
+                        onClick={() => void handleSimulateGhnWebhook()}
+                        className="h-8 px-3 bg-[#1B43D6] text-white text-xs font-medium hover:bg-[#141413] cursor-pointer disabled:opacity-50"
+                      >
+                        {simulatingWebhook ? 'Đang mô phỏng...' : 'Gửi test Webhook GHN'}
+                      </button>
+                    </div>
+
+                    <div className="lg:col-span-7 p-3 bg-[#F9F9F7] border border-[#DCDCD6] space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-semibold text-[#141413]">
+                          Nhật ký Webhook GHN gần đây ({ghnWebhookLogs.length})
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => void loadGhnWebhookLogs()}
+                          className="text-[11px] text-[#1B43D6] hover:underline cursor-pointer"
+                        >
+                          Tải lại log
+                        </button>
+                      </div>
+                      {ghnWebhookLogs.length === 0 ? (
+                        <p className="text-[#5A5A54] py-2">
+                          Chưa có sự kiện GHN Webhook nào gửi tới máy chủ.
+                        </p>
+                      ) : (
+                        <div className="divide-y divide-[#ECECE7] max-h-32 overflow-y-auto bg-white border border-[#ECECE7] px-2.5">
+                          {ghnWebhookLogs.slice(0, 10).map((ev) => (
+                            <div
+                              key={ev.id}
+                              className="py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                            >
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-mono-tabular font-semibold text-[#141413]">
+                                  {ev.clientOrderCode || ev.trackingCode || 'PING'}
+                                </span>
+                                <span className="text-[#8A8A82]">·</span>
+                                <span className="text-[#1B43D6] font-medium">{ev.ghnStatus}</span>
+                                {ev.mappedStatus && (
+                                  <span className="text-[#5A5A54]">
+                                    → {STATUS_LABELS[ev.mappedStatus]}
+                                  </span>
+                                )}
+                              </div>
+                              <span className="font-mono-tabular text-[#5A5A54]">
+                                {ev.source === 'ghn_test_sim'
+                                  ? 'Test'
+                                  : ev.verified
+                                    ? 'Đã xác thực'
+                                    : 'Chưa xác thực'}{' '}
+                                · {formatDateTime(ev.receivedAtIso)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               )}

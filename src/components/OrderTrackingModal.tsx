@@ -23,6 +23,8 @@ interface GhnLiveDetail {
   notFound?: boolean;
   error?: boolean;
   status?: string;
+  ghnStatusLabel?: string;
+  mappedStatus?: OrderStatus | null;
   expectedDeliveryTime?: string;
   log?: GhnLogEntry[];
 }
@@ -272,7 +274,10 @@ export function OrderTrackingModal({
     void runLookup(orderCode, phoneInput);
   };
 
-  const activeIdx = result ? ORDER_STEPS.indexOf(result.status) : -1;
+  const effectiveStatus: OrderStatus | undefined = result
+    ? (ghnDetail?.mappedStatus ?? result.status)
+    : undefined;
+  const activeIdx = effectiveStatus ? ORDER_STEPS.indexOf(effectiveStatus) : -1;
   const paymentBadge = result
     ? getPaymentBadge(result.paymentMethod, result.paymentStatus)
     : null;
@@ -389,10 +394,10 @@ export function OrderTrackingModal({
                 <div className="text-right">
                   <span
                     className={`text-xs font-semibold ${
-                      result.status === 'CANCELLED' ? 'text-red-700' : 'text-[#1B43D6]'
+                      effectiveStatus === 'CANCELLED' ? 'text-red-700' : 'text-[#1B43D6]'
                     }`}
                   >
-                    {STATUS_LABELS[result.status]}
+                    {STATUS_LABELS[effectiveStatus || result.status]}
                   </span>
                   <p className="mt-1 font-mono-tabular text-sm font-semibold text-[#141413]">
                     {result.itemCount} sản phẩm · {formatVnd(result.totalAmount)}
@@ -400,7 +405,7 @@ export function OrderTrackingModal({
                 </div>
               </div>
 
-              {result.status !== 'CANCELLED' && (
+              {effectiveStatus !== 'CANCELLED' && (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                   {ORDER_STEPS.map((st, idx) => (
                     <div key={st} className="space-y-2">
