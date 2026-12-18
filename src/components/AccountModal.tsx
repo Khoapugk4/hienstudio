@@ -6,7 +6,9 @@ import {
   KeyRound,
   LogOut,
   MailCheck,
+  MessageSquare,
   Package,
+  Pencil,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
@@ -25,7 +27,9 @@ import type {
   OrderStatus,
   Product,
   UserProfileData,
+  VoucherRecord,
 } from '../types/store';
+import { EditOrderModal, type EditPendingOrderPayload } from './EditOrderModal';
 import { ProductVisual } from './ProductVisual';
 
 interface AccountModalProps {
@@ -38,6 +42,7 @@ interface AccountModalProps {
   userEmail: string;
   authError: AuthErrorState | null;
   products: Product[];
+  vouchers: VoucherRecord[];
   profile: UserProfileData | null;
   wishlistIds: string[];
   orders: OrderRecord[];
@@ -63,6 +68,7 @@ interface AccountModalProps {
     defaultAddress: string;
     defaultCity: string;
   }) => Promise<void>;
+  onEditPendingOrder: (orderId: string, payload: EditPendingOrderPayload) => Promise<void>;
   onCancelOrder: (orderId: string) => Promise<void>;
   onSubmitAfterSalesRequest: (
     orderId: string,
@@ -77,9 +83,11 @@ interface AccountModalProps {
   onAddToCart: (product: Product, variantId: string) => void;
   onOpenDetail: (product: Product) => void;
   onOpenOrderTracking: (prefill?: { orderCode: string; phoneLast4: string }) => void;
+  onOpenOrderSupportChat: (order: OrderRecord) => void;
 }
 
 const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
+  PENDING: 'Chờ admin xác nhận',
   CONFIRMED: 'Đã xác nhận',
   PREPARING: 'Đang chuẩn bị tại xưởng',
   SHIPPING: 'Đang giao hàng',
@@ -87,7 +95,13 @@ const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
   CANCELLED: 'Đã hủy',
 };
 
-const ORDER_STEPS: OrderStatus[] = ['CONFIRMED', 'PREPARING', 'SHIPPING', 'DELIVERED'];
+const ORDER_STEPS: OrderStatus[] = [
+  'PENDING',
+  'CONFIRMED',
+  'PREPARING',
+  'SHIPPING',
+  'DELIVERED',
+];
 
 const AFTER_SALES_STATUS_LABEL: Record<AfterSalesStatus, string> = {
   REQUESTED: 'Đang chờ xưởng duyệt',
@@ -108,6 +122,7 @@ export function AccountModal({
   userEmail,
   authError,
   products,
+  vouchers,
   profile,
   wishlistIds,
   orders,
@@ -123,12 +138,14 @@ export function AccountModal({
   onSignOut,
   onOpenAdminPage,
   onSaveProfile,
+  onEditPendingOrder,
   onCancelOrder,
   onSubmitAfterSalesRequest,
   onToggleWishlist,
   onAddToCart,
   onOpenDetail,
   onOpenOrderTracking,
+  onOpenOrderSupportChat,
 }: AccountModalProps) {
   const [tab, setTab] = useState<'profile' | 'wishlist' | 'orders'>(initialTab);
   const [authMode, setAuthMode] = useState<'login' | 'register' | 'reset'>('login');
@@ -175,6 +192,7 @@ export function AccountModal({
   const [afterSalesRefundBank, setAfterSalesRefundBank] = useState('');
   const [submittingAfterSales, setSubmittingAfterSales] = useState(false);
   const [afterSalesError, setAfterSalesError] = useState<string | null>(null);
+  const [editingOrder, setEditingOrder] = useState<OrderRecord | null>(null);
   const backdropMouseDownRef = useRef(false);
 
   useEffect(() => {
@@ -186,6 +204,7 @@ export function AccountModal({
       setAuthFormSuccess(null);
       setVerifyNotice(null);
       setAfterSalesError(null);
+      setEditingOrder(null);
     }
   }, [open, initialTab]);
 
@@ -1098,9 +1117,13 @@ export function AccountModal({
                     const isPaid = order.paymentStatus === 'PAID';
                     const isRefunded = order.paymentStatus === 'REFUNDED';
                     const isPrepaidSettled = isPaid || isRefunded;
+                    const canEditOrder =
+                      order.status === 'PENDING' && !order.trackingCode && !isPrepaidSettled;
                     // Paid orders cannot be cancelled directly; only unpaid COD / unpaid bank-transfer before shipping can cancel
                     const canCancel =
-                      (order.status === 'CONFIRMED' || order.status === 'PREPARING') &&
+                      (order.status === 'PENDING' ||
+                        order.status === 'CONFIRMED' ||
+                        order.status === 'PREPARING') &&
                       !isPrepaidSettled;
 
                     const orderAgeMs = Math.max(
@@ -1174,7 +1197,7 @@ export function AccountModal({
                             </div>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-3">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span
                               className={`text-xs font-medium ${
                                 order.status === 'CANCELLED'
@@ -1184,6 +1207,27 @@ export function AccountModal({
                             >
                               {ORDER_STATUS_LABEL[order.status]}
                             </span>
+                            {canEditOrder && (
+                              <button
+                                type="button"
+                                onClick={() => setEditingOrder(order)}
+                                className="px-2.5 py-1 border border-[#141413] bg-white text-xs font-medium text-[#141413] hover:bg-[#141413] hover:text-white inline-flex items-center gap-1 cursor-pointer transition-colors"
+                              >
+                                <Pencil className="w-3 h-3" />
+                                <span>Chỉnh sửa đơn</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                onOpenOrderSupportChat(order);
+                              }}
+                              className="px-2.5 py-1 border border-[#1B43D6] bg-white text-xs font-medium text-[#1B43D6] hover:bg-[#1B43D6] hover:text-white inline-flex items-center gap-1 cursor-pointer transition-colors"
+                            >
+                              <MessageSquare className="w-3 h-3" />
+                              <span>Chat hỗ trợ</span>
+                            </button>
                             {canCancel && (
                               <button
                                 type="button"
@@ -1197,7 +1241,7 @@ export function AccountModal({
                         </div>
 
                         {order.status !== 'CANCELLED' && (
-                          <div className="grid grid-cols-4 gap-2 text-[11px]">
+                          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px]">
                             {ORDER_STEPS.map((st, idx) => (
                               <div key={st} className="space-y-1.5">
                                 <div
@@ -1238,14 +1282,21 @@ export function AccountModal({
                         <div className="pt-2 border-t border-[#E5E5DF] flex flex-wrap justify-between items-end gap-3 text-xs">
                           <div className="space-y-1">
                             <span className="text-[#5A5A54] block">
-                              Giao tới: {order.customerName} · {fullAddr}
+                              Giao tới: {order.customerName} ({order.customerPhone}) · {fullAddr}
                             </span>
-                            {isPaid &&
-                              (order.status === 'CONFIRMED' || order.status === 'PREPARING') && (
-                                <span className="text-[11px] text-[#5A5A54] block">
-                                  Đơn đã thanh toán trước nên không hỗ trợ tự hủy; bạn có thể yêu cầu Đổi hàng hoặc Trả hàng hoàn tiền bên dưới.
-                                </span>
-                              )}
+                            {canEditOrder && (
+                              <span className="text-[11px] text-[#1B43D6] block">
+                                Đơn chưa được Admin xác nhận — bạn có thể chỉnh sửa toàn bộ sản phẩm, địa chỉ, ghi chú, mã ưu đãi, VAT &amp; thanh toán.
+                              </span>
+                            )}
+                            {!canEditOrder && order.status !== 'CANCELLED' && (
+                              <span className="text-[11px] text-[#5A5A54] block">
+                                {isPaid &&
+                                (order.status === 'CONFIRMED' || order.status === 'PREPARING')
+                                  ? 'Đơn đã thanh toán trước nên không hỗ trợ tự hủy; bạn có thể yêu cầu Đổi hàng hoặc Trả hàng hoàn tiền bên dưới.'
+                                  : 'Đơn đã được xác nhận hoặc đã xử lý — thông tin đơn hàng đã khóa chỉnh sửa.'}
+                              </span>
+                            )}
                             {(order.carrier || order.trackingCode) && (
                               <div className="flex flex-wrap items-center gap-2 text-[#1B43D6]">
                                 <Truck className="w-3.5 h-3.5 shrink-0" />
@@ -1491,6 +1542,15 @@ export function AccountModal({
           )}
         </div>
       </div>
+
+      <EditOrderModal
+        open={Boolean(editingOrder)}
+        order={editingOrder}
+        products={products}
+        vouchers={vouchers}
+        onClose={() => setEditingOrder(null)}
+        onSave={onEditPendingOrder}
+      />
     </div>
   );
 }

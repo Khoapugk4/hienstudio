@@ -59,7 +59,7 @@
         "discountAmount": { "type": "number" },
         "shippingFee": { "type": "number" },
         "totalAmount": { "type": "number" },
-        "status": { "type": "string", "enum": ["CONFIRMED", "PREPARING", "SHIPPING", "DELIVERED", "CANCELLED"] },
+        "status": { "type": "string", "enum": ["PENDING", "CONFIRMED", "PREPARING", "SHIPPING", "DELIVERED", "CANCELLED"] },
         "trackingCode": { "type": "string", "maxLength": 64 },
         "carrier": { "type": "string", "maxLength": 64 },
         "expectedDeliveryIso": { "type": "string", "maxLength": 48 },
@@ -96,7 +96,7 @@
         "orderCode": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
         "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "phoneLast4": { "type": "string", "minLength": 4, "maxLength": 4, "pattern": "^[0-9]{4}$" },
-        "status": { "type": "string", "enum": ["CONFIRMED", "PREPARING", "SHIPPING", "DELIVERED", "CANCELLED"] },
+        "status": { "type": "string", "enum": ["PENDING", "CONFIRMED", "PREPARING", "SHIPPING", "DELIVERED", "CANCELLED"] },
         "paymentMethod": { "type": "string", "enum": ["COD", "BANK_TRANSFER"] },
         "paymentStatus": { "type": "string", "enum": ["UNPAID", "PAID", "COD_PENDING", "REFUNDED"] },
         "city": { "type": "string", "maxLength": 80 },
@@ -211,6 +211,68 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["type", "email", "status", "createdAt", "updatedAt"]
+    },
+    "ChatThread": {
+      "title": "ChatThread",
+      "description": "1-to-1 support conversation thread between a customer and HIÊN STUDIO Admin.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "customerEmail": { "type": "string", "maxLength": 160 },
+        "customerPhone": { "type": "string", "maxLength": 24 },
+        "lastMessageText": { "type": "string", "maxLength": 300 },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "lastSenderRole": { "type": "string", "enum": ["CUSTOMER", "ADMIN"] },
+        "unreadByAdmin": { "type": "number" },
+        "unreadByCustomer": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "customerName", "lastMessageText", "lastMessageAt", "lastSenderRole", "unreadByAdmin", "unreadByCustomer", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Chat message with optional text, unlimited-input image/video attachments, and optional order support card.",
+      "type": "object",
+      "properties": {
+        "chatId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderRole": { "type": "string", "enum": ["CUSTOMER", "ADMIN"] },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "text": { "type": "string", "maxLength": 2000 },
+        "attachments": { "type": "array", "description": "Image and video attachments (up to 20 per message)." },
+        "orderRef": { "type": "object", "description": "Attached customer order summary card sent for Admin support." },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["chatId", "senderId", "senderRole", "senderName", "createdAt"]
+    },
+    "ChatMedia": {
+      "title": "ChatMedia",
+      "description": "Metadata for chunked chat image/video binary fallback stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "mediaId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "chatId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mimeType": { "type": "string", "maxLength": 120 },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "totalBytes": { "type": "number" },
+        "chunkCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["mediaId", "chatId", "userId", "mimeType", "fileName", "totalBytes", "chunkCount", "createdAt"]
+    },
+    "ChatMediaChunk": {
+      "title": "ChatMediaChunk",
+      "description": "Base64 slice of a chat image/video attachment.",
+      "type": "object",
+      "properties": {
+        "index": { "type": "number" },
+        "data": { "type": "string", "maxLength": 700000 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["index", "data", "userId"]
     }
   },
   "firestore": {
@@ -249,6 +311,22 @@
     "/inquiries/{inquiryId}": {
       "schema": { "$ref": "#/entities/Inquiry" },
       "description": "Customer newsletter, restock notification, and bespoke studio requests."
+    },
+    "/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/ChatThread" },
+      "description": "Customer-to-Admin support conversation threads."
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Individual messages, media attachments, and order support cards inside a chat thread."
+    },
+    "/chats/{chatId}/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/ChatMedia" },
+      "description": "Chunked media metadata for resilient photo/video sharing."
+    },
+    "/chats/{chatId}/media/{mediaId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/ChatMediaChunk" },
+      "description": "Bounded binary chunks for shared chat images and videos."
     }
   }
 }

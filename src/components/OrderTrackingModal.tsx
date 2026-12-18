@@ -36,9 +36,16 @@ interface OrderTrackingModalProps {
   onClose: () => void;
 }
 
-const ORDER_STEPS: OrderStatus[] = ['CONFIRMED', 'PREPARING', 'SHIPPING', 'DELIVERED'];
+const ORDER_STEPS: OrderStatus[] = [
+  'PENDING',
+  'CONFIRMED',
+  'PREPARING',
+  'SHIPPING',
+  'DELIVERED',
+];
 
 const STATUS_LABELS: Record<OrderStatus, string> = {
+  PENDING: 'Chờ admin xác nhận',
   CONFIRMED: 'Đã xác nhận đơn',
   PREPARING: 'Xưởng đang đóng kiện',
   SHIPPING: 'Đang giao hàng',
@@ -406,7 +413,7 @@ export function OrderTrackingModal({
               </div>
 
               {effectiveStatus !== 'CANCELLED' && (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
                   {ORDER_STEPS.map((st, idx) => (
                     <div key={st} className="space-y-2">
                       <div

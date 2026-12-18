@@ -59,6 +59,7 @@ export type PaymentMethod = 'COD' | 'BANK_TRANSFER';
 export type PaymentStatus = 'UNPAID' | 'PAID' | 'COD_PENDING' | 'REFUNDED';
 
 export type OrderStatus =
+  | 'PENDING'
   | 'CONFIRMED'
   | 'PREPARING'
   | 'SHIPPING'
@@ -205,5 +206,60 @@ export interface InquiryRecord {
   variantLabel?: string;
   message?: string;
   status: InquiryStatus;
+  createdAtIso: string;
+}
+
+export type ChatSenderRole = 'CUSTOMER' | 'ADMIN';
+
+export interface ChatAttachment {
+  id: string;
+  kind: 'image' | 'video';
+  name: string;
+  mimeType: string;
+  size: number;
+  storageType: 'url' | 'firestore_chunked';
+  url?: string;
+  mediaId?: string;
+  chunkCount?: number;
+}
+
+export interface ChatOrderRef {
+  orderId: string;
+  orderCode: string;
+  status: OrderStatus;
+  paymentMethod?: PaymentMethod;
+  paymentStatus?: PaymentStatus;
+  totalAmount: number;
+  itemCount: number;
+  itemsSummary?: string;
+  trackingCode?: string;
+  customerName?: string;
+  customerPhone?: string;
+  createdAtIso?: string;
+}
+
+export interface ChatThreadRecord {
+  id: string;
+  userId: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone?: string;
+  lastMessageText: string;
+  lastMessageAtIso: string;
+  lastSenderRole: ChatSenderRole;
+  unreadByAdmin: number;
+  unreadByCustomer: number;
+  createdAtIso: string;
+}
+
+export interface ChatMessageRecord {
+  id: string;
+  chatId: string;
+  senderId: string;
+  senderRole: ChatSenderRole;
+  senderName: string;
+  text?: string;
+  attachments?: ChatAttachment[];
+  orderRef?: ChatOrderRef;
   createdAtIso: string;
 }

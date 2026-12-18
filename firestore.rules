@@ -112,12 +112,20 @@ service cloud.firestore {
         && data.discountAmount is number && data.discountAmount >= 0 && data.discountAmount <= data.subtotal
         && data.shippingFee is number && data.shippingFee >= 0 && data.shippingFee <= 5000000
         && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 2000000000
-        && data.status in ['CONFIRMED', 'PREPARING', 'SHIPPING', 'DELIVERED', 'CANCELLED']
+        && data.totalAmount == data.subtotal - data.discountAmount + data.shippingFee
+        && data.status in ['PENDING', 'CONFIRMED', 'PREPARING', 'SHIPPING', 'DELIVERED', 'CANCELLED']
         && (!('trackingCode' in data) || (data.trackingCode is string && data.trackingCode.size() <= 64))
         && (!('carrier' in data) || (data.carrier is string && data.carrier.size() <= 64))
         && (!('expectedDeliveryIso' in data) || (data.expectedDeliveryIso is string && data.expectedDeliveryIso.size() <= 48))
         && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 400))
-        && (!('vatInfo' in data) || (data.vatInfo is map && data.vatInfo.keys().size() <= 5))
+        && (!('vatInfo' in data) || (
+          data.vatInfo is map
+          && data.vatInfo.keys().hasAll(['companyName', 'taxId', 'email'])
+          && data.vatInfo.keys().hasOnly(['companyName', 'taxId', 'email'])
+          && data.vatInfo.companyName is string && data.vatInfo.companyName.size() >= 2 && data.vatInfo.companyName.size() <= 120
+          && data.vatInfo.taxId is string && data.vatInfo.taxId.size() >= 8 && data.vatInfo.taxId.size() <= 32
+          && data.vatInfo.email is string && data.vatInfo.email.size() >= 3 && data.vatInfo.email.size() <= 120
+        ))
         && (!('afterSalesRequest' in data) || (
           data.afterSalesRequest is map
           && data.afterSalesRequest.keys().hasAll(['type', 'reason', 'status', 'requestedAtIso'])
@@ -136,6 +144,9 @@ service cloud.firestore {
         ))
         && data.items is list && data.items.size() >= 1 && data.items.size() <= 30
         && data.items[0] is map
+        && data.items[0].keys().hasAll(['productId', 'sku', 'name', 'variantId', 'variantLabel', 'unitPrice', 'quantity'])
+        && data.items[0].unitPrice is number && data.items[0].unitPrice >= 0
+        && data.items[0].quantity is int && data.items[0].quantity >= 1 && data.items[0].quantity <= 99
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -156,7 +167,7 @@ service cloud.firestore {
         && data.orderCode.matches('^[A-Z0-9\\-]+$')
         && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
         && data.phoneLast4 is string && data.phoneLast4.matches('^[0-9]{4}$')
-        && data.status in ['CONFIRMED', 'PREPARING', 'SHIPPING', 'DELIVERED', 'CANCELLED']
+        && data.status in ['PENDING', 'CONFIRMED', 'PREPARING', 'SHIPPING', 'DELIVERED', 'CANCELLED']
         && (!('paymentMethod' in data) || data.paymentMethod in ['COD', 'BANK_TRANSFER'])
         && (!('paymentStatus' in data) || data.paymentStatus in ['UNPAID', 'PAID', 'COD_PENDING', 'REFUNDED'])
         && data.city is string && data.city.size() >= 2 && data.city.size() <= 80
@@ -272,6 +283,115 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidChatThread(data, chatId) {
+      return data.keys().hasAll([
+          'userId', 'customerName', 'lastMessageText',
+          'lastMessageAt', 'lastSenderRole', 'unreadByAdmin',
+          'unreadByCustomer', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'customerName', 'customerEmail', 'customerPhone',
+          'lastMessageText', 'lastMessageAt', 'lastSenderRole',
+          'unreadByAdmin', 'unreadByCustomer', 'createdAt', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == chatId
+        && isValidId(data.userId)
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100
+        && (!('customerEmail' in data) || (data.customerEmail is string && data.customerEmail.size() <= 160))
+        && (!('customerPhone' in data) || (data.customerPhone is string && data.customerPhone.size() <= 24))
+        && data.lastMessageText is string && data.lastMessageText.size() >= 1 && data.lastMessageText.size() <= 300
+        && data.lastMessageAt is timestamp
+        && data.lastSenderRole in ['CUSTOMER', 'ADMIN']
+        && data.unreadByAdmin is int && data.unreadByAdmin >= 0 && data.unreadByAdmin <= 100000
+        && data.unreadByCustomer is int && data.unreadByCustomer >= 0 && data.unreadByCustomer <= 100000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data, chatId) {
+      return data.keys().hasAll(['chatId', 'senderId', 'senderRole', 'senderName', 'createdAt'])
+        && data.keys().hasOnly([
+          'chatId', 'senderId', 'senderRole', 'senderName',
+          'text', 'attachments', 'orderRef', 'createdAt'
+        ])
+        && data.chatId is string && data.chatId == chatId && isValidId(data.chatId)
+        && data.senderId is string && isValidId(data.senderId)
+        && data.senderRole in ['CUSTOMER', 'ADMIN']
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100
+        && (!('text' in data) || (data.text is string && data.text.size() <= 2000))
+        && (!('attachments' in data) || (
+          data.attachments is list
+          && data.attachments.size() <= 20
+          && (
+            data.attachments.size() == 0
+            || (
+              data.attachments[0] is map
+              && data.attachments[0].keys().hasAll(['id', 'kind', 'name', 'mimeType', 'size', 'storageType'])
+              && data.attachments[0].keys().hasOnly([
+                'id', 'kind', 'name', 'mimeType', 'size', 'storageType',
+                'url', 'mediaId', 'chunkCount'
+              ])
+              && data.attachments[0].id is string && data.attachments[0].id.size() >= 1 && data.attachments[0].id.size() <= 128
+              && data.attachments[0].kind in ['image', 'video']
+              && data.attachments[0].name is string && data.attachments[0].name.size() <= 200
+              && data.attachments[0].mimeType is string && data.attachments[0].mimeType.size() <= 120
+              && data.attachments[0].size is number && data.attachments[0].size >= 0
+              && data.attachments[0].storageType in ['url', 'firestore_chunked']
+              && (!('url' in data.attachments[0]) || (data.attachments[0].url is string && data.attachments[0].url.size() <= 1500))
+              && (!('mediaId' in data.attachments[0]) || (data.attachments[0].mediaId is string && data.attachments[0].mediaId.size() <= 128))
+              && (!('chunkCount' in data.attachments[0]) || (data.attachments[0].chunkCount is int && data.attachments[0].chunkCount >= 1))
+            )
+          )
+        ))
+        && (!('orderRef' in data) || (
+          data.orderRef is map
+          && data.orderRef.keys().hasAll(['orderId', 'orderCode', 'status', 'totalAmount', 'itemCount'])
+          && data.orderRef.keys().hasOnly([
+            'orderId', 'orderCode', 'status', 'paymentMethod', 'paymentStatus',
+            'totalAmount', 'itemCount', 'itemsSummary', 'trackingCode',
+            'customerName', 'customerPhone', 'createdAtIso'
+          ])
+          && data.orderRef.orderId is string && data.orderRef.orderId.size() >= 1 && data.orderRef.orderId.size() <= 128
+          && data.orderRef.orderCode is string && data.orderRef.orderCode.size() >= 4 && data.orderRef.orderCode.size() <= 32
+          && data.orderRef.status in ['PENDING', 'CONFIRMED', 'PREPARING', 'SHIPPING', 'DELIVERED', 'CANCELLED']
+          && (!('paymentMethod' in data.orderRef) || data.orderRef.paymentMethod in ['COD', 'BANK_TRANSFER'])
+          && (!('paymentStatus' in data.orderRef) || data.orderRef.paymentStatus in ['UNPAID', 'PAID', 'COD_PENDING', 'REFUNDED'])
+          && data.orderRef.totalAmount is number && data.orderRef.totalAmount >= 0 && data.orderRef.totalAmount <= 2000000000
+          && data.orderRef.itemCount is int && data.orderRef.itemCount >= 1 && data.orderRef.itemCount <= 500
+          && (!('itemsSummary' in data.orderRef) || (data.orderRef.itemsSummary is string && data.orderRef.itemsSummary.size() <= 240))
+          && (!('trackingCode' in data.orderRef) || (data.orderRef.trackingCode is string && data.orderRef.trackingCode.size() <= 64))
+          && (!('customerName' in data.orderRef) || (data.orderRef.customerName is string && data.orderRef.customerName.size() <= 100))
+          && (!('customerPhone' in data.orderRef) || (data.orderRef.customerPhone is string && data.orderRef.customerPhone.size() <= 24))
+          && (!('createdAtIso' in data.orderRef) || (data.orderRef.createdAtIso is string && data.orderRef.createdAtIso.size() <= 48))
+        ))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChatMediaMeta(data, chatId, mediaId) {
+      return data.keys().hasAll([
+          'mediaId', 'chatId', 'userId', 'mimeType', 'fileName', 'totalBytes', 'chunkCount', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'mediaId', 'chatId', 'userId', 'mimeType', 'fileName', 'totalBytes', 'chunkCount', 'createdAt'
+        ])
+        && data.mediaId is string && data.mediaId == mediaId && isValidId(data.mediaId)
+        && data.chatId is string && data.chatId == chatId && isValidId(data.chatId)
+        && data.userId is string && isValidId(data.userId)
+        && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 120
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200
+        && data.totalBytes is number && data.totalBytes >= 0
+        && data.chunkCount is int && data.chunkCount >= 1
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChatMediaChunk(data) {
+      return data.keys().hasAll(['index', 'data', 'userId'])
+        && data.keys().hasOnly(['index', 'data', 'userId'])
+        && data.index is int && data.index >= 0
+        && data.data is string && data.data.size() <= 700000
+        && data.userId is string && isValidId(data.userId);
+    }
+
     // 1. Private User Profile & Wishlist (Strict PII Isolation)
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
@@ -331,7 +451,7 @@ service cloud.firestore {
         && isValidId(orderId)
         && isValidOrder(incoming())
         && incoming().userId == request.auth.uid
-        && incoming().status == 'CONFIRMED'
+        && incoming().status == 'PENDING'
         && (!('paymentStatus' in incoming()) || incoming().paymentStatus in ['UNPAID', 'COD_PENDING'])
         && !('paidAmount' in incoming())
         && !('paidAtIso' in incoming())
@@ -354,13 +474,43 @@ service cloud.firestore {
         && (
           isAdmin()
           || (
+            // Customer Full Edit Before Admin Confirmation
             existing().userId == request.auth.uid
-            && existing().status in ['CONFIRMED', 'PREPARING']
-            && (!('paymentStatus' in existing()) || existing().paymentStatus != 'PAID')
+            && existing().status == 'PENDING'
+            && incoming().status == 'PENDING'
+            && !('trackingCode' in existing())
+            && !('carrier' in existing())
+            && !('afterSalesRequest' in existing())
+            && (!('paymentStatus' in existing()) || (existing().paymentStatus != 'PAID' && existing().paymentStatus != 'REFUNDED'))
+            && incoming().paymentStatus == (incoming().paymentMethod == 'COD' ? 'COD_PENDING' : 'UNPAID')
+            && !('paidAmount' in incoming())
+            && !('paidAtIso' in incoming())
+            && !('paymentGateway' in incoming())
+            && !('paymentReferenceCode' in incoming())
+            && !('expectedDeliveryIso' in incoming())
+            && !('trackingCode' in incoming())
+            && !('carrier' in incoming())
+            && !('adminNote' in incoming())
+            && !('afterSalesRequest' in incoming())
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'customerName', 'customerPhone', 'shippingAddress', 'city',
+              'shippingProvinceId', 'shippingDistrictId', 'shippingWardCode',
+              'shippingDistrictName', 'shippingWardName',
+              'note', 'paymentMethod', 'paymentStatus', 'voucherCode',
+              'subtotal', 'discountAmount', 'shippingFee', 'totalAmount',
+              'vatInfo', 'items', 'updatedAt'
+            ])
+          )
+          || (
+            // Customer Cancellation Before Shipping (Unpaid/COD)
+            existing().userId == request.auth.uid
+            && existing().status in ['PENDING', 'CONFIRMED', 'PREPARING']
+            && (!('paymentStatus' in existing()) || (existing().paymentStatus != 'PAID' && existing().paymentStatus != 'REFUNDED'))
             && incoming().status == 'CANCELLED'
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
           )
           || (
+            // Bank Transfer Verification Settlement
             existing().userId == request.auth.uid
             && existing().paymentMethod == 'BANK_TRANSFER'
             && (!('paymentStatus' in existing()) || existing().paymentStatus == 'UNPAID')
@@ -372,6 +522,7 @@ service cloud.firestore {
             ])
           )
           || (
+            // After-Sales 30-Day Exchange / Return & Refund Request
             existing().userId == request.auth.uid
             && existing().status != 'CANCELLED'
             && (existing().status == 'DELIVERED' || existing().paymentStatus == 'PAID')
@@ -394,7 +545,7 @@ service cloud.firestore {
         && isValidId(orderCode)
         && isValidOrderTracking(incoming(), orderCode)
         && incoming().userId == request.auth.uid
-        && incoming().status == 'CONFIRMED'
+        && incoming().status == 'PENDING'
         && (!('paymentStatus' in incoming()) || incoming().paymentStatus in ['UNPAID', 'COD_PENDING'])
         && !('afterSalesType' in incoming())
         && !('afterSalesStatus' in incoming())
@@ -411,8 +562,19 @@ service cloud.firestore {
           isAdmin()
           || (
             existing().userId == request.auth.uid
-            && existing().status in ['CONFIRMED', 'PREPARING']
-            && (!('paymentStatus' in existing()) || existing().paymentStatus != 'PAID')
+            && existing().status == 'PENDING'
+            && incoming().status == 'PENDING'
+            && !('trackingCode' in existing())
+            && (!('paymentStatus' in existing()) || (existing().paymentStatus != 'PAID' && existing().paymentStatus != 'REFUNDED'))
+            && incoming().paymentStatus == (incoming().paymentMethod == 'COD' ? 'COD_PENDING' : 'UNPAID')
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'phoneLast4', 'paymentMethod', 'paymentStatus', 'city', 'itemCount', 'totalAmount', 'updatedAt'
+            ])
+          )
+          || (
+            existing().userId == request.auth.uid
+            && existing().status in ['PENDING', 'CONFIRMED', 'PREPARING']
+            && (!('paymentStatus' in existing()) || (existing().paymentStatus != 'PAID' && existing().paymentStatus != 'REFUNDED'))
             && incoming().status == 'CANCELLED'
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
           )
@@ -515,7 +677,7 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(saleKey);
     }
 
-    // 7. Store Vouchers (Public Read, Admin Write, Verified Usage Increment)
+    // 7. Store Vouchers (Public Read, Admin Write, Verified Usage Increment/Release)
     match /vouchers/{voucherCode} {
       allow get: if isValidId(voucherCode);
       allow list: if true;
@@ -532,7 +694,10 @@ service cloud.firestore {
           isAdmin()
           || (
             incoming().diff(existing()).affectedKeys().hasOnly(['usedCount', 'updatedAt'])
-            && incoming().usedCount == existing().usedCount + 1
+            && (
+              incoming().usedCount == existing().usedCount + 1
+              || (existing().usedCount > 0 && incoming().usedCount == existing().usedCount - 1)
+            )
           )
         );
       allow delete: if isAdmin() && isValidId(voucherCode);
@@ -554,6 +719,100 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'message', 'updatedAt']);
       allow delete: if isAdmin() && isValidId(inquiryId);
+    }
+
+    // 9. Customer-Admin Real-Time Support Chat & Resilient Media Storage
+    match /chats/{chatId} {
+      allow get: if isValidId(chatId) && isVerified() && (isOwner(chatId) || isAdmin());
+      allow list: if isVerified() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isVerified()
+        && isValidId(chatId)
+        && isOwner(chatId)
+        && isValidChatThread(incoming(), chatId)
+        && incoming().lastSenderRole == 'CUSTOMER'
+        && incoming().unreadByAdmin == 0
+        && incoming().unreadByCustomer == 0
+        && incoming().lastMessageAt == request.time
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(chatId)
+        && isValidChatThread(incoming(), chatId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            // Action: Customer sends message & updates thread preview
+            isOwner(chatId)
+            && incoming().lastSenderRole == 'CUSTOMER'
+            && incoming().unreadByCustomer == 0
+            && incoming().unreadByAdmin == existing().unreadByAdmin + 1
+            && incoming().lastMessageAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'customerName', 'customerEmail', 'customerPhone',
+              'lastMessageText', 'lastMessageAt', 'lastSenderRole',
+              'unreadByAdmin', 'unreadByCustomer', 'updatedAt'
+            ])
+          )
+          || (
+            // Action: Customer marks thread messages as read
+            isOwner(chatId)
+            && incoming().unreadByCustomer == 0
+            && incoming().diff(existing()).affectedKeys().hasOnly(['unreadByCustomer', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(chatId) && isAdmin();
+
+      match /messages/{messageId} {
+        allow get: if isValidId(chatId) && isValidId(messageId) && isVerified() && (isOwner(chatId) || isAdmin());
+        allow list: if isVerified() && (isOwner(chatId) || isAdmin());
+        allow create: if isVerified()
+          && isValidId(chatId)
+          && isValidId(messageId)
+          && isValidChatMessage(incoming(), chatId)
+          && incoming().senderId == request.auth.uid
+          && (
+            (isOwner(chatId) && incoming().senderRole == 'CUSTOMER')
+            || (isAdmin() && incoming().senderRole == 'ADMIN')
+          )
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/chats/$(chatId));
+        allow update: if false;
+        allow delete: if isValidId(chatId) && isValidId(messageId) && isAdmin();
+      }
+
+      match /media/{mediaId} {
+        allow get: if isValidId(chatId) && isValidId(mediaId) && isVerified() && (isOwner(chatId) || isAdmin());
+        allow list: if isVerified() && (isOwner(chatId) || isAdmin());
+        allow create: if isVerified()
+          && isValidId(chatId)
+          && isValidId(mediaId)
+          && (isOwner(chatId) || isAdmin())
+          && isValidChatMediaMeta(incoming(), chatId, mediaId)
+          && incoming().userId == request.auth.uid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/chats/$(chatId));
+        allow update: if false;
+        allow delete: if isValidId(chatId) && isValidId(mediaId) && isAdmin();
+
+        match /chunks/{chunkId} {
+          allow get: if isValidId(chatId) && isValidId(mediaId) && isValidId(chunkId) && isVerified() && (isOwner(chatId) || isAdmin());
+          allow list: if isVerified() && (isOwner(chatId) || isAdmin());
+          allow create: if isVerified()
+            && isValidId(chatId)
+            && isValidId(mediaId)
+            && isValidId(chunkId)
+            && (isOwner(chatId) || isAdmin())
+            && isValidChatMediaChunk(incoming())
+            && incoming().userId == request.auth.uid
+            && exists(/databases/$(database)/documents/chats/$(chatId))
+            && exists(/databases/$(database)/documents/chats/$(chatId)/media/$(mediaId));
+          allow update: if false;
+          allow delete: if isValidId(chatId) && isValidId(mediaId) && isValidId(chunkId) && isAdmin();
+        }
+      }
     }
   }
 }

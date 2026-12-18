@@ -712,8 +712,8 @@ export function CheckoutModal({
                   {isBankPaid
                     ? 'Xưởng đã nhận thanh toán và đang chuẩn bị bàn giao Giao Hàng Nhanh (GHN).'
                     : confirmedOrder.paymentMethod === 'BANK_TRANSFER'
-                      ? 'Hệ thống tự động xác nhận ngay sau khi nhận được chuyển khoản.'
-                      : 'Xưởng đang đóng gói và giao hàng. Bạn có thể theo dõi tiến độ bất cứ lúc nào.'}
+                      ? 'Đơn đang chờ admin xác nhận. Hệ thống tự động đối soát ngay khi nhận được chuyển khoản; bạn vẫn có thể chỉnh sửa đơn trong Tài khoản trước khi được xác nhận.'
+                      : 'Đơn đang chờ admin xác nhận. Bạn có thể chỉnh sửa mọi thông tin đơn hàng trong mục Tài khoản → Đơn hàng trước khi Admin xác nhận.'}
                 </p>
               </div>
             </div>

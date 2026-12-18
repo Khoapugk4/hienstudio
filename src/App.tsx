@@ -1,6 +1,7 @@
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -31,13 +32,15 @@ import {
   updateProfile,
   type User,
 } from 'firebase/auth';
-import { ArrowRight, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowRight, MessageSquare, Search, SlidersHorizontal, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AccountModal } from './components/AccountModal';
 import { AdminPage } from './components/AdminPage';
 import { CartDrawer } from './components/CartDrawer';
 import { CheckoutModal } from './components/CheckoutModal';
 import { CompareModal } from './components/CompareModal';
+import { CustomerChatDrawer } from './components/CustomerChatDrawer';
+import type { EditPendingOrderPayload } from './components/EditOrderModal';
 import { Header } from './components/Header';
 import { OrderTrackingModal } from './components/OrderTrackingModal';
 import { ProductCard } from './components/ProductCard';
@@ -49,6 +52,7 @@ import {
   PRODUCT_CATEGORIES,
   SEED_REVIEWS,
 } from './data/catalog';
+import { uploadChatMediaFile } from './lib/chatMedia';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from './lib/firebase';
 import { formatVnd, STORE_VOUCHERS } from './lib/format';
 import type {
@@ -56,6 +60,10 @@ import type {
   AfterSalesType,
   AuthErrorState,
   CartEntry,
+  ChatAttachment,
+  ChatMessageRecord,
+  ChatOrderRef,
+  ChatThreadRecord,
   InquiryRecord,
   InquiryStatus,
   InquiryType,
@@ -190,6 +198,13 @@ export default function App() {
     open: boolean;
     tab: 'profile' | 'wishlist' | 'orders';
   }>({ open: false, tab: 'profile' });
+
+  // Live Support Chat State
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatPreselectedOrder, setChatPreselectedOrder] = useState<OrderRecord | null>(null);
+  const [customerChatThread, setCustomerChatThread] = useState<ChatThreadRecord | null>(null);
+  const [customerChatMessages, setCustomerChatMessages] = useState<ChatMessageRecord[]>([]);
+  const [adminChats, setAdminChats] = useState<ChatThreadRecord[]>([]);
 
   // Newsletter & Toast
   const [newsletterEmail, setNewsletterEmail] = useState('');
@@ -807,6 +822,115 @@ export default function App() {
     };
   }, [authReady, isAdmin]);
 
+  // Customer Live Support Chat Listeners
+  useEffect(() => {
+    if (!authReady || !user || !isEmailVerified) {
+      setCustomerChatThread(null);
+      setCustomerChatMessages([]);
+      return;
+    }
+
+    const uid = user.uid;
+    const threadPath = `chats/${uid}`;
+    const unsubThread = onSnapshot(
+      doc(db, 'chats', uid),
+      (snap) => {
+        if (!snap.exists()) {
+          setCustomerChatThread(null);
+          return;
+        }
+        const data = snap.data();
+        setCustomerChatThread({
+          id: snap.id,
+          userId: String(data.userId || uid),
+          customerName: String(data.customerName || 'Khách hàng'),
+          customerEmail: String(data.customerEmail || ''),
+          customerPhone: data.customerPhone ? String(data.customerPhone) : undefined,
+          lastMessageText: String(data.lastMessageText || ''),
+          lastMessageAtIso: timestampToIso(data.lastMessageAt),
+          lastSenderRole: data.lastSenderRole === 'ADMIN' ? 'ADMIN' : 'CUSTOMER',
+          unreadByAdmin: Number(data.unreadByAdmin || 0),
+          unreadByCustomer: Number(data.unreadByCustomer || 0),
+          createdAtIso: timestampToIso(data.createdAt),
+        });
+      },
+      (err) => handleFirestoreError(err, OperationType.GET, threadPath),
+    );
+
+    const msgsPath = `chats/${uid}/messages`;
+    const unsubMsgs = onSnapshot(
+      query(collection(db, 'chats', uid, 'messages'), orderBy('createdAt', 'asc'), limit(120)),
+      (snap) => {
+        const list: ChatMessageRecord[] = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            chatId: String(data.chatId || uid),
+            senderId: String(data.senderId || ''),
+            senderRole: data.senderRole === 'ADMIN' ? 'ADMIN' : 'CUSTOMER',
+            senderName: String(data.senderName || 'Khách hàng'),
+            text: data.text ? String(data.text) : undefined,
+            attachments: Array.isArray(data.attachments)
+              ? (data.attachments as ChatAttachment[])
+              : undefined,
+            orderRef: data.orderRef as ChatOrderRef | undefined,
+            createdAtIso: timestampToIso(data.createdAt),
+          };
+        });
+        setCustomerChatMessages(list);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, msgsPath),
+    );
+
+    return () => {
+      unsubThread();
+      unsubMsgs();
+    };
+  }, [authReady, user, isEmailVerified]);
+
+  // Mark customer chat as read when drawer is open
+  useEffect(() => {
+    if (!chatOpen || !user || !isEmailVerified || !customerChatThread) return;
+    if (customerChatThread.unreadByCustomer <= 0) return;
+    void updateDoc(doc(db, 'chats', user.uid), {
+      unreadByCustomer: 0,
+      updatedAt: serverTimestamp(),
+    }).catch(() => undefined);
+  }, [chatOpen, user, isEmailVerified, customerChatThread]);
+
+  // Admin Live Support Inbox Listener
+  useEffect(() => {
+    if (!authReady || !isAdmin) {
+      setAdminChats([]);
+      return;
+    }
+    const chatsPath = 'chats';
+    const unsubChats = onSnapshot(
+      query(collection(db, chatsPath), orderBy('lastMessageAt', 'desc'), limit(80)),
+      (snap) => {
+        const list: ChatThreadRecord[] = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            userId: String(data.userId || d.id),
+            customerName: String(data.customerName || 'Khách hàng'),
+            customerEmail: String(data.customerEmail || ''),
+            customerPhone: data.customerPhone ? String(data.customerPhone) : undefined,
+            lastMessageText: String(data.lastMessageText || ''),
+            lastMessageAtIso: timestampToIso(data.lastMessageAt),
+            lastSenderRole: data.lastSenderRole === 'ADMIN' ? 'ADMIN' : 'CUSTOMER',
+            unreadByAdmin: Number(data.unreadByAdmin || 0),
+            unreadByCustomer: Number(data.unreadByCustomer || 0),
+            createdAtIso: timestampToIso(data.createdAt),
+          };
+        });
+        setAdminChats(list);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, chatsPath),
+    );
+    return unsubChats;
+  }, [authReady, isAdmin]);
+
   // Combined Reviews & Ratings
   const allReviews = useMemo(() => {
     const merged = [...cloudReviews, ...SEED_REVIEWS];
@@ -1282,6 +1406,60 @@ export default function App() {
     [salesByKey],
   );
 
+  const adjustVariantSoldCountDelta = useCallback(
+    async (oldItems: OrderLineItem[], newItems: OrderLineItem[]) => {
+      const oldMap = new Map<string, { productId: string; variantId: string; qty: number }>();
+      for (const item of oldItems) {
+        const key = `${item.productId}__${item.variantId}`;
+        const cur = oldMap.get(key);
+        oldMap.set(key, {
+          productId: item.productId,
+          variantId: item.variantId,
+          qty: (cur?.qty || 0) + item.quantity,
+        });
+      }
+      const newMap = new Map<string, { productId: string; variantId: string; qty: number }>();
+      for (const item of newItems) {
+        const key = `${item.productId}__${item.variantId}`;
+        const cur = newMap.get(key);
+        newMap.set(key, {
+          productId: item.productId,
+          variantId: item.variantId,
+          qty: (cur?.qty || 0) + item.quantity,
+        });
+      }
+      const allKeys = new Set([...oldMap.keys(), ...newMap.keys()]);
+      for (const saleKey of allKeys) {
+        const oldEntry = oldMap.get(saleKey);
+        const newEntry = newMap.get(saleKey);
+        const delta = (newEntry?.qty || 0) - (oldEntry?.qty || 0);
+        if (delta === 0) continue;
+        const saleRef = doc(db, 'product_sales', saleKey);
+        try {
+          const snap = await getDoc(saleRef);
+          if (snap.exists()) {
+            const existingSold = Number(snap.data().soldCount || 0);
+            const boundedDelta = Math.max(-99, Math.min(99, delta));
+            await updateDoc(saleRef, {
+              soldCount: Math.max(0, existingSold + boundedDelta),
+              updatedAt: serverTimestamp(),
+            });
+          } else if (delta > 0 && newEntry) {
+            await setDoc(saleRef, {
+              productId: newEntry.productId,
+              variantId: newEntry.variantId,
+              soldCount: Math.min(99, delta),
+              updatedAt: serverTimestamp(),
+            });
+          }
+        } catch (err) {
+          handleFirestoreError(err, OperationType.WRITE, `product_sales/${saleKey}`);
+        }
+      }
+    },
+    [],
+  );
+
   const handlePlaceOrder = async (payload: {
     orderCode: string;
     customerName: string;
@@ -1350,7 +1528,7 @@ export default function App() {
           discountAmount: payload.discountAmount,
           shippingFee: payload.shippingFee,
           totalAmount: payload.totalAmount,
-          status: 'CONFIRMED',
+          status: 'PENDING',
           items: payload.items,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
@@ -1363,7 +1541,7 @@ export default function App() {
           orderCode: payload.orderCode,
           userId: user.uid,
           phoneLast4,
-          status: 'CONFIRMED',
+          status: 'PENDING',
           paymentMethod: payload.paymentMethod,
           paymentStatus: initialPaymentStatus,
           city: payload.city,
@@ -1410,7 +1588,7 @@ export default function App() {
         userId: user.uid,
         ...payload,
         paymentStatus: initialPaymentStatus,
-        status: 'CONFIRMED',
+        status: 'PENDING',
         createdAtIso: nowIso,
       };
     }
@@ -1420,7 +1598,7 @@ export default function App() {
       userId: 'guest',
       ...payload,
       paymentStatus: initialPaymentStatus,
-      status: 'CONFIRMED',
+      status: 'PENDING',
       createdAtIso: nowIso,
     };
     setGuestOrders((prev) => [guestRecord, ...prev]);
@@ -1496,7 +1674,9 @@ export default function App() {
   ) => {
     const target = adminOrders.find((o) => o.id === orderId);
     const nextStatus: OrderStatus =
-      target && target.status === 'CONFIRMED' ? 'PREPARING' : target?.status || 'PREPARING';
+      target && (target.status === 'PENDING' || target.status === 'CONFIRMED')
+        ? 'PREPARING'
+        : target?.status || 'PREPARING';
     try {
       await updateDoc(doc(db, 'orders', orderId), {
         carrier: shipment.carrier.slice(0, 64),
@@ -1671,6 +1851,165 @@ export default function App() {
       prev.map((o) => (o.id === orderId ? { ...o, status: 'CANCELLED' } : o)),
     );
     showToast('Đã hủy đơn hàng.');
+  };
+
+  const handleEditPendingOrder = async (
+    orderId: string,
+    payload: EditPendingOrderPayload,
+  ) => {
+    const cloudTarget = cloudOrders.find((o) => o.id === orderId);
+    const guestTarget = guestOrders.find((o) => o.id === orderId);
+    const target = cloudTarget || guestTarget;
+    if (!target) {
+      throw new Error('Không tìm thấy đơn hàng.');
+    }
+    if (target.status !== 'PENDING' || Boolean(target.trackingCode)) {
+      throw new Error('Đơn hàng đã được Admin xác nhận hoặc tạo vận đơn nên không thể chỉnh sửa.');
+    }
+    if (target.paymentStatus === 'PAID' || target.paymentStatus === 'REFUNDED') {
+      throw new Error('Đơn hàng đã thanh toán hoặc đã hoàn tiền nên không thể chỉnh sửa.');
+    }
+
+    const nextPaymentStatus: PaymentStatus =
+      payload.paymentMethod === 'COD' ? 'COD_PENDING' : 'UNPAID';
+
+    if (user && isEmailVerified && cloudTarget) {
+      try {
+        await updateDoc(doc(db, 'orders', orderId), {
+          customerName: payload.customerName,
+          customerPhone: payload.customerPhone,
+          shippingAddress: payload.shippingAddress,
+          city: payload.city,
+          shippingProvinceId:
+            payload.shippingProvinceId !== undefined
+              ? Math.round(payload.shippingProvinceId)
+              : deleteField(),
+          shippingDistrictId:
+            payload.shippingDistrictId !== undefined
+              ? Math.round(payload.shippingDistrictId)
+              : deleteField(),
+          shippingWardCode: payload.shippingWardCode
+            ? payload.shippingWardCode.slice(0, 32)
+            : deleteField(),
+          shippingDistrictName: payload.shippingDistrictName
+            ? payload.shippingDistrictName.slice(0, 80)
+            : deleteField(),
+          shippingWardName: payload.shippingWardName
+            ? payload.shippingWardName.slice(0, 80)
+            : deleteField(),
+          note: payload.note ? payload.note : deleteField(),
+          paymentMethod: payload.paymentMethod,
+          paymentStatus: nextPaymentStatus,
+          voucherCode: payload.voucherCode ? payload.voucherCode : deleteField(),
+          subtotal: payload.subtotal,
+          discountAmount: payload.discountAmount,
+          shippingFee: payload.shippingFee,
+          totalAmount: payload.totalAmount,
+          vatInfo: payload.vatInfo ? payload.vatInfo : deleteField(),
+          items: payload.items,
+          updatedAt: serverTimestamp(),
+        });
+
+        const digits = payload.customerPhone.replace(/\D/g, '');
+        const phoneLast4 = digits.slice(-4).padStart(4, '0');
+        await updateDoc(doc(db, 'order_tracking', cloudTarget.orderCode), {
+          phoneLast4,
+          paymentMethod: payload.paymentMethod,
+          paymentStatus: nextPaymentStatus,
+          city: payload.city,
+          itemCount: payload.items.reduce((s, i) => s + i.quantity, 0),
+          totalAmount: payload.totalAmount,
+          updatedAt: serverTimestamp(),
+        }).catch(() => undefined);
+
+        await adjustVariantSoldCountDelta(cloudTarget.items, payload.items);
+
+        const oldVoucher = (cloudTarget.voucherCode || '').trim().toUpperCase();
+        const newVoucher = (payload.voucherCode || '').trim().toUpperCase();
+        if (oldVoucher !== newVoucher) {
+          if (oldVoucher && cloudVouchers[oldVoucher]) {
+            const oldRef = doc(db, 'vouchers', oldVoucher);
+            const oldSnap = await getDoc(oldRef);
+            if (oldSnap.exists()) {
+              const curUsed = Number(oldSnap.data().usedCount || 0);
+              if (curUsed > 0) {
+                await updateDoc(oldRef, {
+                  usedCount: curUsed - 1,
+                  updatedAt: serverTimestamp(),
+                }).catch(() => undefined);
+              }
+            }
+          }
+          if (newVoucher && cloudVouchers[newVoucher]) {
+            const newRef = doc(db, 'vouchers', newVoucher);
+            const newSnap = await getDoc(newRef);
+            if (newSnap.exists()) {
+              const curUsed = Number(newSnap.data().usedCount || 0);
+              await updateDoc(newRef, {
+                usedCount: curUsed + 1,
+                updatedAt: serverTimestamp(),
+              }).catch(() => undefined);
+            }
+          }
+        }
+
+        if (payload.paymentMethod === 'BANK_TRANSFER') {
+          await fetch('/api/payments/register-order', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              orderCode: cloudTarget.orderCode,
+              totalAmount: payload.totalAmount,
+            }),
+          }).catch(() => undefined);
+        }
+
+        showToast(`Đã cập nhật toàn bộ đơn #${cloudTarget.orderCode}.`);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`);
+      }
+      return;
+    }
+
+    setGuestOrders((prev) =>
+      prev.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              customerName: payload.customerName,
+              customerPhone: payload.customerPhone,
+              shippingAddress: payload.shippingAddress,
+              city: payload.city,
+              shippingProvinceId: payload.shippingProvinceId,
+              shippingDistrictId: payload.shippingDistrictId,
+              shippingWardCode: payload.shippingWardCode,
+              shippingDistrictName: payload.shippingDistrictName,
+              shippingWardName: payload.shippingWardName,
+              note: payload.note || undefined,
+              paymentMethod: payload.paymentMethod,
+              paymentStatus: nextPaymentStatus,
+              voucherCode: payload.voucherCode || undefined,
+              subtotal: payload.subtotal,
+              discountAmount: payload.discountAmount,
+              shippingFee: payload.shippingFee,
+              totalAmount: payload.totalAmount,
+              vatInfo: payload.vatInfo,
+              items: payload.items,
+            }
+          : o,
+      ),
+    );
+    if (payload.paymentMethod === 'BANK_TRANSFER') {
+      await fetch('/api/payments/register-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderCode: target.orderCode,
+          totalAmount: payload.totalAmount,
+        }),
+      }).catch(() => undefined);
+    }
+    showToast(`Đã cập nhật đơn #${target.orderCode}.`);
   };
 
   const handleSubmitAfterSalesRequest = async (
@@ -2031,8 +2370,208 @@ export default function App() {
     }
   };
 
+  const handleClearPreselectedOrder = useCallback(() => {
+    setChatPreselectedOrder(null);
+  }, []);
+
+  const handleSendCustomerChatMessage = async (input: {
+    text: string;
+    files: File[];
+    order?: OrderRecord | null;
+    onFileProgress?: (index: number, pct: number) => void;
+  }) => {
+    if (!user || !isEmailVerified) {
+      throw new Error('Vui lòng đăng nhập và xác thực email trước khi nhắn tin.');
+    }
+    const uid = user.uid;
+    const senderName = (
+      profile?.displayName ||
+      user.displayName ||
+      'Khách hàng HIÊN'
+    )
+      .trim()
+      .slice(0, 100);
+    const customerEmail = (profile?.email || user.email || '').trim().slice(0, 160);
+    const customerPhone = (profile?.phone || '').trim().slice(0, 24);
+
+    // 1. Ensure parent thread doc exists before creating media/messages (Master Gate)
+    const threadRef = doc(db, 'chats', uid);
+    const threadSnap = await getDoc(threadRef);
+    let currentUnreadByAdmin = 0;
+
+    if (!threadSnap.exists()) {
+      await setDoc(threadRef, {
+        userId: uid,
+        customerName: senderName || 'Khách hàng HIÊN',
+        ...(customerEmail ? { customerEmail } : {}),
+        ...(customerPhone ? { customerPhone } : {}),
+        lastMessageText: 'Bắt đầu cuộc trò chuyện',
+        lastMessageAt: serverTimestamp(),
+        lastSenderRole: 'CUSTOMER',
+        unreadByAdmin: 0,
+        unreadByCustomer: 0,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      currentUnreadByAdmin = Number(threadSnap.data().unreadByAdmin || 0);
+    }
+
+    // 2. Upload unlimited photos/videos (Storage primary -> Firestore chunked fallback)
+    const uploadedAttachments: ChatAttachment[] = [];
+    for (let i = 0; i < input.files.length; i++) {
+      const att = await uploadChatMediaFile(uid, uid, input.files[i], (pct) => {
+        input.onFileProgress?.(i, pct);
+      });
+      uploadedAttachments.push(att);
+    }
+
+    // 3. Build compact order support card if customer attached an order
+    const orderRef: ChatOrderRef | undefined = input.order
+      ? {
+          orderId: input.order.id,
+          orderCode: input.order.orderCode,
+          status: input.order.status,
+          ...(input.order.paymentMethod ? { paymentMethod: input.order.paymentMethod } : {}),
+          ...(input.order.paymentStatus ? { paymentStatus: input.order.paymentStatus } : {}),
+          totalAmount: input.order.totalAmount,
+          itemCount: input.order.items.reduce((s, item) => s + item.quantity, 0),
+          itemsSummary: input.order.items
+            .map((item) => `${item.name} ×${item.quantity}`)
+            .join(', ')
+            .slice(0, 200),
+          ...(input.order.trackingCode
+            ? { trackingCode: input.order.trackingCode.slice(0, 64) }
+            : {}),
+          customerName: input.order.customerName.slice(0, 100),
+          customerPhone: input.order.customerPhone.slice(0, 24),
+          createdAtIso: input.order.createdAtIso.slice(0, 48),
+        }
+      : undefined;
+
+    // 4. Split attachments into batches of <= 20 per message doc while allowing unlimited files
+    const MAX_PER_MSG = 20;
+    const attachmentBatches: ChatAttachment[][] = [];
+    if (uploadedAttachments.length === 0) {
+      attachmentBatches.push([]);
+    } else {
+      for (let i = 0; i < uploadedAttachments.length; i += MAX_PER_MSG) {
+        attachmentBatches.push(uploadedAttachments.slice(i, i + MAX_PER_MSG));
+      }
+    }
+
+    const cleanText = input.text.trim().slice(0, 2000);
+    for (let bIdx = 0; bIdx < attachmentBatches.length; bIdx++) {
+      const msgId = `msg_${Date.now()}_${bIdx}_${Math.random().toString(36).slice(2, 6)}`;
+      const batchFiles = attachmentBatches[bIdx];
+      await setDoc(doc(db, 'chats', uid, 'messages', msgId), {
+        chatId: uid,
+        senderId: uid,
+        senderRole: 'CUSTOMER',
+        senderName: senderName || 'Khách hàng HIÊN',
+        ...(bIdx === 0 && cleanText ? { text: cleanText } : {}),
+        ...(bIdx === 0 && orderRef ? { orderRef } : {}),
+        ...(batchFiles.length > 0 ? { attachments: batchFiles } : {}),
+        createdAt: serverTimestamp(),
+      });
+    }
+
+    // 5. Update thread preview & unread counters
+    const lastSummary = cleanText
+      ? cleanText.slice(0, 280)
+      : orderRef
+        ? `Yêu cầu hỗ trợ đơn #${orderRef.orderCode}`
+        : `Đã gửi ${uploadedAttachments.length} ảnh / video`;
+
+    await updateDoc(threadRef, {
+      customerName: senderName || 'Khách hàng HIÊN',
+      ...(customerEmail ? { customerEmail } : {}),
+      ...(customerPhone ? { customerPhone } : {}),
+      lastMessageText: lastSummary.slice(0, 300),
+      lastMessageAt: serverTimestamp(),
+      lastSenderRole: 'CUSTOMER',
+      unreadByAdmin: currentUnreadByAdmin + 1,
+      unreadByCustomer: 0,
+      updatedAt: serverTimestamp(),
+    });
+  };
+
+  const handleMarkAdminChatRead = useCallback(
+    async (chatId: string) => {
+      if (!isAdmin) return;
+      await updateDoc(doc(db, 'chats', chatId), {
+        unreadByAdmin: 0,
+        updatedAt: serverTimestamp(),
+      }).catch(() => undefined);
+    },
+    [isAdmin],
+  );
+
+  const handleSendAdminChatReply = async (input: {
+    chatId: string;
+    text: string;
+    files: File[];
+    onFileProgress?: (index: number, pct: number) => void;
+  }) => {
+    if (!user || !isAdmin) {
+      throw new Error('Yêu cầu quyền Quản trị viên để phản hồi.');
+    }
+    const uploadedAttachments: ChatAttachment[] = [];
+    for (let i = 0; i < input.files.length; i++) {
+      const att = await uploadChatMediaFile(input.chatId, user.uid, input.files[i], (pct) => {
+        input.onFileProgress?.(i, pct);
+      });
+      uploadedAttachments.push(att);
+    }
+
+    const MAX_PER_MSG = 20;
+    const attachmentBatches: ChatAttachment[][] = [];
+    if (uploadedAttachments.length === 0) {
+      attachmentBatches.push([]);
+    } else {
+      for (let i = 0; i < uploadedAttachments.length; i += MAX_PER_MSG) {
+        attachmentBatches.push(uploadedAttachments.slice(i, i + MAX_PER_MSG));
+      }
+    }
+
+    const cleanText = input.text.trim().slice(0, 2000);
+    for (let bIdx = 0; bIdx < attachmentBatches.length; bIdx++) {
+      const msgId = `msg_${Date.now()}_${bIdx}_${Math.random().toString(36).slice(2, 6)}`;
+      const batchFiles = attachmentBatches[bIdx];
+      await setDoc(doc(db, 'chats', input.chatId, 'messages', msgId), {
+        chatId: input.chatId,
+        senderId: user.uid,
+        senderRole: 'ADMIN',
+        senderName: 'HIÊN STUDIO (Admin)',
+        ...(bIdx === 0 && cleanText ? { text: cleanText } : {}),
+        ...(batchFiles.length > 0 ? { attachments: batchFiles } : {}),
+        createdAt: serverTimestamp(),
+      });
+    }
+
+    const threadRef = doc(db, 'chats', input.chatId);
+    const threadSnap = await getDoc(threadRef);
+    const currentUnreadByCustomer = threadSnap.exists()
+      ? Number(threadSnap.data().unreadByCustomer || 0)
+      : 0;
+
+    const lastSummary = cleanText
+      ? cleanText.slice(0, 280)
+      : `Admin đã gửi ${uploadedAttachments.length} ảnh / video`;
+
+    await updateDoc(threadRef, {
+      lastMessageText: lastSummary.slice(0, 300),
+      lastMessageAt: serverTimestamp(),
+      lastSenderRole: 'ADMIN',
+      unreadByCustomer: currentUnreadByCustomer + 1,
+      unreadByAdmin: 0,
+      updatedAt: serverTimestamp(),
+    });
+  };
+
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const displayedOrders = user && isEmailVerified ? cloudOrders : guestOrders;
+  const unreadCustomerChat = customerChatThread?.unreadByCustomer ?? 0;
 
   const flagshipLamp = activeStoreProducts[0] ?? CATALOG_PRODUCTS[0];
 
@@ -2082,6 +2621,7 @@ export default function App() {
             reviews={cloudReviews}
             vouchers={allVouchers}
             inquiries={inquiries}
+            chats={adminChats}
             onSignIn={() => void handleSignIn()}
             onClearAuthError={() => setAuthError(null)}
             onBackToStore={() => setPageMode('store')}
@@ -2097,6 +2637,8 @@ export default function App() {
             onDeleteVoucher={handleDeleteVoucher}
             onUpdateInquiryStatus={handleUpdateInquiryStatus}
             onDeleteInquiry={handleDeleteInquiry}
+            onMarkChatRead={handleMarkAdminChatRead}
+            onSendAdminReply={handleSendAdminChatReply}
           />
         ) : (
           <>
@@ -2644,6 +3186,7 @@ export default function App() {
         userEmail={user?.email || ''}
         authError={authError}
         products={activeStoreProducts}
+        vouchers={allVouchers}
         profile={profile}
         wishlistIds={wishlist}
         orders={displayedOrders}
@@ -2662,6 +3205,7 @@ export default function App() {
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         onSaveProfile={handleSaveProfile}
+        onEditPendingOrder={handleEditPendingOrder}
         onCancelOrder={handleCancelOrder}
         onSubmitAfterSalesRequest={handleSubmitAfterSalesRequest}
         onToggleWishlist={(pid) => void handleToggleWishlist(pid)}
@@ -2671,14 +3215,52 @@ export default function App() {
           setTrackingLookup(prefill || null);
           setTrackingOpen(true);
         }}
+        onOpenOrderSupportChat={(order) => {
+          setChatPreselectedOrder(order);
+          setChatOpen(true);
+        }}
       />
+
+      <CustomerChatDrawer
+        open={chatOpen}
+        isSignedIn={Boolean(user)}
+        isEmailVerified={isEmailVerified}
+        chatId={user?.uid || ''}
+        messages={customerChatMessages}
+        orders={displayedOrders}
+        preselectedOrder={chatPreselectedOrder}
+        onClose={() => setChatOpen(false)}
+        onSignIn={() => void handleSignIn()}
+        onOpenAccountVerify={() => setAccountModal({ open: true, tab: 'profile' })}
+        onOpenOrdersTab={() => setAccountModal({ open: true, tab: 'orders' })}
+        onClearPreselectedOrder={handleClearPreselectedOrder}
+        onSendMessage={handleSendCustomerChatMessage}
+      />
+
+      {/* Floating Customer Support Chat Launcher */}
+      {pageMode !== 'admin' && (
+        <button
+          type="button"
+          onClick={() => setChatOpen(true)}
+          aria-label="Mở khung chat trao đổi với HIÊN STUDIO"
+          className="fixed bottom-5 right-5 z-40 h-12 px-4 bg-[#141413] text-white border border-[#2D2D2A] shadow-xl hover:bg-[#1B43D6] transition-colors inline-flex items-center gap-2 text-xs font-medium cursor-pointer"
+        >
+          <MessageSquare className="w-4 h-4 shrink-0" />
+          <span>Chat với xưởng</span>
+          {unreadCustomerChat > 0 && (
+            <span className="px-1.5 py-0.5 bg-[#1B43D6] text-white font-mono-tabular text-[10px] font-semibold border border-white/25">
+              {unreadCustomerChat}
+            </span>
+          )}
+        </button>
+      )}
 
       {/* Non-intrusive Action Toast */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 right-5 z-50 bg-[#141413] text-white px-4 py-3 text-xs font-medium shadow-lg border border-[#2D2D2A] flex items-center gap-3"
+          className="fixed bottom-20 right-5 z-50 bg-[#141413] text-white px-4 py-3 text-xs font-medium shadow-lg border border-[#2D2D2A] flex items-center gap-3"
         >
           <span>{toast}</span>
           <button

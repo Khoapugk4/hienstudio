@@ -134,4 +134,14 @@ export const DIRTY_DOZEN_SCENARIOS: RulesTestScenario[] = [
     payload: { rating: 99 },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    id: 13,
+    name: 'Chat Admin Role Spoof',
+    operation: 'create',
+    path: '/chats/u1/messages/m1',
+    authUid: 'u1',
+    emailVerified: true,
+    payload: { chatId: 'u1', senderId: 'u1', senderRole: 'ADMIN', senderName: 'Fake Admin' },
+    expected: 'PERMISSION_DENIED',
+  },
 ];

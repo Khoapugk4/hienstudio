@@ -516,7 +516,13 @@ async function verifyAdminRequest(
 // GHN API Helpers & 6-hour Master Data Cache
 const GHN_EVENTS_PATH = path.join(DATA_DIR, 'ghn-events.json');
 
-type StoreOrderStatus = 'CONFIRMED' | 'PREPARING' | 'SHIPPING' | 'DELIVERED' | 'CANCELLED';
+type StoreOrderStatus =
+  | 'PENDING'
+  | 'CONFIRMED'
+  | 'PREPARING'
+  | 'SHIPPING'
+  | 'DELIVERED'
+  | 'CANCELLED';
 
 export interface GhnWebhookEventRecord {
   id: string;

@@ -1,6 +1,7 @@
 import {
   ArrowLeft,
   Check,
+  CheckCircle2,
   Copy,
   Download,
   ExternalLink,
@@ -23,6 +24,7 @@ import { formatDateTime, formatShortDate, formatVnd } from '../lib/format';
 import type {
   AfterSalesStatus,
   AuthErrorState,
+  ChatThreadRecord,
   InquiryRecord,
   InquiryStatus,
   OrderRecord,
@@ -34,6 +36,7 @@ import type {
   VoucherRecord,
 } from '../types/store';
 import { AdminAnalyticsPanel } from './admin/AdminAnalyticsPanel';
+import { AdminChatPanel } from './admin/AdminChatPanel';
 import { AdminCrmInquiriesPanel } from './admin/AdminCrmInquiriesPanel';
 import { AdminVoucherPanel } from './admin/AdminVoucherPanel';
 
@@ -59,6 +62,7 @@ interface AdminPageProps {
   reviews: ProductReview[];
   vouchers: VoucherRecord[];
   inquiries: InquiryRecord[];
+  chats: ChatThreadRecord[];
   onSignIn: () => void;
   onClearAuthError: () => void;
   onBackToStore: () => void;
@@ -106,6 +110,13 @@ interface AdminPageProps {
   onDeleteVoucher: (code: string) => Promise<void>;
   onUpdateInquiryStatus: (inquiryId: string, status: InquiryStatus) => Promise<void>;
   onDeleteInquiry: (inquiryId: string) => Promise<void>;
+  onMarkChatRead: (chatId: string) => Promise<void>;
+  onSendAdminReply: (input: {
+    chatId: string;
+    text: string;
+    files: File[];
+    onFileProgress?: (index: number, pct: number) => void;
+  }) => Promise<void>;
 }
 
 interface GhnWebhookLogEntry {
@@ -122,6 +133,7 @@ interface GhnWebhookLogEntry {
 }
 
 const STATUS_LABELS: Record<OrderStatus, string> = {
+  PENDING: 'Chờ xác nhận',
   CONFIRMED: 'Đã xác nhận',
   PREPARING: 'Đang chuẩn bị',
   SHIPPING: 'Đang giao hàng',
@@ -146,6 +158,7 @@ export function AdminPage({
   reviews,
   vouchers,
   inquiries,
+  chats,
   onSignIn,
   onClearAuthError,
   onBackToStore,
@@ -161,9 +174,11 @@ export function AdminPage({
   onDeleteVoucher,
   onUpdateInquiryStatus,
   onDeleteInquiry,
+  onMarkChatRead,
+  onSendAdminReply,
 }: AdminPageProps) {
   const [activeTab, setActiveTab] = useState<
-    'analytics' | 'orders' | 'products' | 'vouchers' | 'crm' | 'reviews'
+    'analytics' | 'orders' | 'messages' | 'products' | 'vouchers' | 'crm' | 'reviews'
   >('analytics');
   const [orderSearch, setOrderSearch] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState<
@@ -284,11 +299,17 @@ export function AdminPage({
   const [newVariantSwatch, setNewVariantSwatch] = useState('#141413');
   const [newVariantStock, setNewVariantStock] = useState('5');
 
+  const unreadChatCount = useMemo(
+    () => chats.reduce((s, c) => s + (c.unreadByAdmin || 0), 0),
+    [chats],
+  );
+
   const kpis = useMemo(() => {
     const validOrders = orders.filter((o) => o.status !== 'CANCELLED');
     const totalRevenue = validOrders.reduce((s, o) => s + o.totalAmount, 0);
     const pendingCount = orders.filter(
-      (o) => o.status === 'CONFIRMED' || o.status === 'PREPARING',
+      (o) =>
+        o.status === 'PENDING' || o.status === 'CONFIRMED' || o.status === 'PREPARING',
     ).length;
     const totalStock = products.reduce(
       (s, p) => s + p.variants.reduce((vs, v) => vs + v.stock, 0),
@@ -1114,6 +1135,13 @@ export function AdminPage({
               [
                 { id: 'analytics', label: 'Doanh thu' },
                 { id: 'orders', label: `Đơn hàng (${orders.length})` },
+                {
+                  id: 'messages',
+                  label:
+                    unreadChatCount > 0
+                      ? `Tin nhắn (${unreadChatCount} mới)`
+                      : `Tin nhắn (${chats.length})`,
+                },
                 { id: 'products', label: `Sản phẩm (${products.length})` },
                 { id: 'vouchers', label: `Mã ưu đãi (${vouchers.length})` },
                 { id: 'crm', label: `Khách hàng (${inquiries.length})` },
@@ -1127,7 +1155,9 @@ export function AdminPage({
                 className={`px-4 py-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                   activeTab === t.id
                     ? 'bg-[#141413] text-white'
-                    : 'bg-[#EAEAE5] text-[#4A4A44] hover:text-[#141413]'
+                    : t.id === 'messages' && unreadChatCount > 0
+                      ? 'bg-[#1B43D6]/10 text-[#1B43D6] border border-[#1B43D6]/40 hover:bg-[#1B43D6] hover:text-white'
+                      : 'bg-[#EAEAE5] text-[#4A4A44] hover:text-[#141413]'
                 }`}
               >
                 {t.label}
@@ -1597,6 +1627,7 @@ export function AdminPage({
                   >
                     <option value="ALL">Tất cả trạng thái</option>
                     <option value="AFTER_SALES">Có yêu cầu Đổi / Trả</option>
+                    <option value="PENDING">Chờ xác nhận</option>
                     <option value="CONFIRMED">Đã xác nhận</option>
                     <option value="PREPARING">Đang chuẩn bị</option>
                     <option value="SHIPPING">Đang giao hàng</option>
@@ -1727,6 +1758,19 @@ export function AdminPage({
                                     ? 'Đang xác nhận...'
                                     : 'Xác nhận tiền'}
                                 </span>
+                              </button>
+                            )}
+                            {ord.status === 'PENDING' && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void onUpdateOrder(ord.id, { status: 'CONFIRMED' })
+                                }
+                                title="Xác nhận đơn sẽ khóa quyền tự chỉnh sửa của khách hàng"
+                                className="h-9 px-3 bg-[#141413] text-white text-xs font-medium hover:bg-[#1B43D6] inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>Xác nhận đơn</span>
                               </button>
                             )}
                             {!ord.trackingCode && ord.status !== 'CANCELLED' && (
@@ -2608,6 +2652,21 @@ export function AdminPage({
               inquiries={inquiries}
               onUpdateInquiryStatus={onUpdateInquiryStatus}
               onDeleteInquiry={onDeleteInquiry}
+            />
+          )}
+
+          {/* TAB 2B: CUSTOMER MESSAGES & SUPPORT */}
+          {activeTab === 'messages' && (
+            <AdminChatPanel
+              chats={chats}
+              onMarkChatRead={onMarkChatRead}
+              onSendAdminReply={onSendAdminReply}
+              onJumpToOrder={(orderCode, orderId) => {
+                setActiveTab('orders');
+                setOrderStatusFilter('ALL');
+                setOrderSearch(orderCode);
+                setExpandedOrderId(orderId);
+              }}
             />
           )}
 
