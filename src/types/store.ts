@@ -263,3 +263,94 @@ export interface ChatMessageRecord {
   orderRef?: ChatOrderRef;
   createdAtIso: string;
 }
+
+export type PaymentLedgerSource = 'sepay_webhook' | 'sepay_api' | 'admin_reconciled';
+
+export interface PaymentLedgerRecord {
+  orderCode: string;
+  sepayTransactionId: string;
+  gateway: string;
+  referenceCode: string;
+  paidAmount: number;
+  transactionDate: string;
+  content: string;
+  paidAtIso: string;
+  source: PaymentLedgerSource;
+  recordedByUid: string;
+  createdAtIso: string;
+  updatedAtIso: string;
+}
+
+export type ShippingEventSource = 'ghn_webhook' | 'ghn_api' | 'ghn_test_sim' | 'admin_manual';
+
+export interface ShippingEventRecord {
+  id: string;
+  trackingCode: string;
+  clientOrderCode: string;
+  ghnStatus: string;
+  ghnStatusLabel: string;
+  mappedStatus?: OrderStatus | null;
+  description: string;
+  receivedAtIso: string;
+  source: ShippingEventSource;
+  createdAtIso: string;
+}
+
+export interface StoreSettingsRecord {
+  id: string;
+  deletedVoucherCodes: string[];
+  announcementEnabled: boolean;
+  announcementText: string;
+  updatedByEmail?: string;
+  updatedAtIso: string;
+}
+
+export type ActivityLogAction =
+  | 'ORDER_CREATED'
+  | 'ORDER_UPDATED'
+  | 'ORDER_EDITED_BY_CUSTOMER'
+  | 'ORDER_CANCELLED'
+  | 'PAYMENT_CONFIRMED'
+  | 'GHN_SYNCED'
+  | 'AFTER_SALES_RESOLVED'
+  | 'PRODUCT_SAVED'
+  | 'VOUCHER_SAVED'
+  | 'VOUCHER_DELETED'
+  | 'SETTINGS_UPDATED'
+  | 'DB_BACKUP_EXPORTED'
+  | 'CRM_NOTE_SAVED';
+
+export type ActivityLogTargetType =
+  | 'ORDER'
+  | 'PAYMENT'
+  | 'SHIPPING'
+  | 'PRODUCT'
+  | 'VOUCHER'
+  | 'SETTINGS'
+  | 'CRM'
+  | 'DATABASE';
+
+export interface ActivityLogRecord {
+  id: string;
+  actorUid: string;
+  actorEmail?: string;
+  actorRole: 'ADMIN' | 'CUSTOMER' | 'SYSTEM';
+  action: ActivityLogAction;
+  targetType: ActivityLogTargetType;
+  targetId: string;
+  summary: string;
+  createdAtIso: string;
+}
+
+export type CustomerCrmTag = 'REGULAR' | 'VIP' | 'ARCHITECT' | 'PRIORITY';
+
+export interface CustomerNoteRecord {
+  customerKey: string;
+  customerName: string;
+  customerPhone: string;
+  note: string;
+  tag: CustomerCrmTag;
+  updatedByEmail?: string;
+  updatedAtIso: string;
+}
+

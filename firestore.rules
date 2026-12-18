@@ -392,6 +392,115 @@ service cloud.firestore {
         && data.userId is string && isValidId(data.userId);
     }
 
+    function isValidPaymentLedger(data, orderCode) {
+      return data.keys().hasAll([
+          'orderCode', 'gateway', 'paidAmount', 'paidAtIso',
+          'source', 'recordedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderCode', 'sepayTransactionId', 'gateway', 'referenceCode',
+          'paidAmount', 'transactionDate', 'content', 'paidAtIso',
+          'source', 'recordedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.orderCode is string && data.orderCode == orderCode
+        && data.orderCode.size() >= 4 && data.orderCode.size() <= 32
+        && data.orderCode.matches('^[A-Z0-9\\-]+$')
+        && (!('sepayTransactionId' in data) || (data.sepayTransactionId is string && data.sepayTransactionId.size() <= 80))
+        && data.gateway is string && data.gateway.size() >= 1 && data.gateway.size() <= 80
+        && (!('referenceCode' in data) || (data.referenceCode is string && data.referenceCode.size() <= 80))
+        && data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= 2000000000
+        && (!('transactionDate' in data) || (data.transactionDate is string && data.transactionDate.size() <= 48))
+        && (!('content' in data) || (data.content is string && data.content.size() <= 300))
+        && data.paidAtIso is string && data.paidAtIso.size() >= 1 && data.paidAtIso.size() <= 48
+        && data.source in ['sepay_webhook', 'sepay_api', 'admin_reconciled']
+        && data.recordedByUid is string && isValidId(data.recordedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidShippingEvent(data, eventId) {
+      return data.keys().hasAll([
+          'id', 'clientOrderCode', 'ghnStatus', 'ghnStatusLabel',
+          'receivedAtIso', 'source', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'trackingCode', 'clientOrderCode', 'ghnStatus',
+          'ghnStatusLabel', 'mappedStatus', 'description',
+          'receivedAtIso', 'source', 'createdAt'
+        ])
+        && data.id is string && data.id == eventId && isValidId(data.id)
+        && (!('trackingCode' in data) || (data.trackingCode is string && data.trackingCode.size() <= 64))
+        && data.clientOrderCode is string && data.clientOrderCode.size() <= 32
+        && data.ghnStatus is string && data.ghnStatus.size() >= 1 && data.ghnStatus.size() <= 64
+        && data.ghnStatusLabel is string && data.ghnStatusLabel.size() >= 1 && data.ghnStatusLabel.size() <= 120
+        && (!('mappedStatus' in data) || data.mappedStatus in ['PENDING', 'CONFIRMED', 'PREPARING', 'SHIPPING', 'DELIVERED', 'CANCELLED'])
+        && (!('description' in data) || (data.description is string && data.description.size() <= 300))
+        && data.receivedAtIso is string && data.receivedAtIso.size() >= 1 && data.receivedAtIso.size() <= 48
+        && data.source in ['ghn_webhook', 'ghn_api', 'ghn_test_sim', 'admin_manual']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStoreSettings(data, settingId) {
+      return data.keys().hasAll([
+          'id', 'deletedVoucherCodes', 'announcementEnabled', 'announcementText', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'deletedVoucherCodes', 'announcementEnabled',
+          'announcementText', 'updatedByEmail', 'updatedAt'
+        ])
+        && data.id is string && data.id == settingId && isValidId(data.id)
+        && data.deletedVoucherCodes is list && data.deletedVoucherCodes.size() <= 50
+        && (data.deletedVoucherCodes.size() == 0 || (data.deletedVoucherCodes[0] is string && data.deletedVoucherCodes[0].size() <= 32))
+        && data.announcementEnabled is bool
+        && data.announcementText is string && data.announcementText.size() <= 240
+        && (!('updatedByEmail' in data) || (data.updatedByEmail is string && data.updatedByEmail.size() <= 160))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data, logId) {
+      return data.keys().hasAll([
+          'id', 'actorUid', 'actorRole', 'action',
+          'targetType', 'targetId', 'summary', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'actorUid', 'actorEmail', 'actorRole', 'action',
+          'targetType', 'targetId', 'summary', 'createdAt'
+        ])
+        && data.id is string && data.id == logId && isValidId(data.id)
+        && data.actorUid is string && isValidId(data.actorUid)
+        && (!('actorEmail' in data) || (data.actorEmail is string && data.actorEmail.size() <= 160))
+        && data.actorRole in ['ADMIN', 'CUSTOMER', 'SYSTEM']
+        && data.action in [
+          'ORDER_CREATED', 'ORDER_UPDATED', 'ORDER_EDITED_BY_CUSTOMER',
+          'ORDER_CANCELLED', 'PAYMENT_CONFIRMED', 'GHN_SYNCED',
+          'AFTER_SALES_RESOLVED', 'PRODUCT_SAVED', 'VOUCHER_SAVED',
+          'VOUCHER_DELETED', 'SETTINGS_UPDATED', 'DB_BACKUP_EXPORTED',
+          'CRM_NOTE_SAVED'
+        ]
+        && data.targetType in [
+          'ORDER', 'PAYMENT', 'SHIPPING', 'PRODUCT',
+          'VOUCHER', 'SETTINGS', 'CRM', 'DATABASE'
+        ]
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
+        && data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 300
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCustomerNote(data, customerKey) {
+      return data.keys().hasAll(['customerKey', 'customerName', 'note', 'tag', 'updatedAt'])
+        && data.keys().hasOnly([
+          'customerKey', 'customerName', 'customerPhone',
+          'note', 'tag', 'updatedByEmail', 'updatedAt'
+        ])
+        && data.customerKey is string && data.customerKey == customerKey && isValidId(data.customerKey)
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100
+        && (!('customerPhone' in data) || (data.customerPhone is string && data.customerPhone.size() <= 24))
+        && data.note is string && data.note.size() <= 500
+        && data.tag in ['REGULAR', 'VIP', 'ARCHITECT', 'PRIORITY']
+        && (!('updatedByEmail' in data) || (data.updatedByEmail is string && data.updatedByEmail.size() <= 160))
+        && data.updatedAt is timestamp;
+    }
+
     // 1. Private User Profile & Wishlist (Strict PII Isolation)
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
@@ -813,6 +922,96 @@ service cloud.firestore {
           allow delete: if isValidId(chatId) && isValidId(mediaId) && isValidId(chunkId) && isAdmin();
         }
       }
+    }
+
+    // 10. Durable SePay & Reconciled Payment Ledger
+    match /payment_ledger/{orderCode} {
+      allow get: if isValidId(orderCode) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerified()
+        && isValidId(orderCode)
+        && isValidPaymentLedger(incoming(), orderCode)
+        && incoming().recordedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || incoming().source in ['sepay_webhook', 'sepay_api']
+        );
+      allow update: if isAdmin()
+        && isValidId(orderCode)
+        && isValidPaymentLedger(incoming(), orderCode)
+        && incoming().orderCode == existing().orderCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(orderCode);
+    }
+
+    // 11. Durable GHN Shipping & Webhook Event Log (Append-Only)
+    match /shipping_events/{eventId} {
+      allow get: if isValidId(eventId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(eventId)
+        && isValidShippingEvent(incoming(), eventId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(eventId);
+    }
+
+    // 12. Persistent Storefront Settings (Public Read, Admin Write)
+    match /store_settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(settingId)
+        && isValidStoreSettings(incoming(), settingId)
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(settingId)
+        && isValidStoreSettings(incoming(), settingId)
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(settingId);
+    }
+
+    // 13. Immutable Operational Audit Logs
+    match /activity_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerified()
+        && isValidId(logId)
+        && isValidActivityLog(incoming(), logId)
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && (
+          isAdmin()
+          || (
+            incoming().actorRole == 'CUSTOMER'
+            && incoming().action in [
+              'ORDER_CREATED', 'ORDER_EDITED_BY_CUSTOMER',
+              'ORDER_CANCELLED', 'PAYMENT_CONFIRMED'
+            ]
+          )
+        );
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(logId);
+    }
+
+    // 14. Admin CRM Customer Notes & Tags
+    match /customer_notes/{customerKey} {
+      allow get: if isValidId(customerKey) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(customerKey)
+        && isValidCustomerNote(incoming(), customerKey)
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(customerKey)
+        && isValidCustomerNote(incoming(), customerKey)
+        && incoming().customerKey == existing().customerKey
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(customerKey);
     }
   }
 }

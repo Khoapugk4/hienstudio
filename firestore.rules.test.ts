@@ -144,4 +144,33 @@ export const DIRTY_DOZEN_SCENARIOS: RulesTestScenario[] = [
     payload: { chatId: 'u1', senderId: 'u1', senderRole: 'ADMIN', senderName: 'Fake Admin' },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    id: 14,
+    name: 'Non-Admin Store Settings Mutation',
+    operation: 'update',
+    path: '/store_settings/default',
+    authUid: 'u1',
+    emailVerified: true,
+    payload: { id: 'default', deletedVoucherCodes: [], announcementEnabled: true, announcementText: 'Hacked' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 15,
+    name: 'Admin Audit Log Spoof by Customer',
+    operation: 'create',
+    path: '/activity_logs/log_spoof',
+    authUid: 'u1',
+    emailVerified: true,
+    payload: {
+      id: 'log_spoof',
+      actorUid: 'u1',
+      actorRole: 'ADMIN',
+      action: 'PAYMENT_CONFIRMED',
+      targetType: 'PAYMENT',
+      targetId: 'HS-9999',
+      summary: 'Spoofed payment log',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
 ];
+

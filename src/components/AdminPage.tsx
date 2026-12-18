@@ -22,22 +22,29 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { formatDateTime, formatShortDate, formatVnd } from '../lib/format';
 import type {
+  ActivityLogRecord,
   AfterSalesStatus,
   AuthErrorState,
   ChatThreadRecord,
+  CustomerCrmTag,
+  CustomerNoteRecord,
   InquiryRecord,
   InquiryStatus,
   OrderRecord,
   OrderStatus,
+  PaymentLedgerRecord,
   Product,
   ProductCategory,
   ProductReview,
   ProductVariant,
+  ShippingEventRecord,
+  StoreSettingsRecord,
   VoucherRecord,
 } from '../types/store';
 import { AdminAnalyticsPanel } from './admin/AdminAnalyticsPanel';
 import { AdminChatPanel } from './admin/AdminChatPanel';
 import { AdminCrmInquiriesPanel } from './admin/AdminCrmInquiriesPanel';
+import { AdminDatabasePanel } from './admin/AdminDatabasePanel';
 import { AdminVoucherPanel } from './admin/AdminVoucherPanel';
 
 interface LedgerEntry {
@@ -63,6 +70,12 @@ interface AdminPageProps {
   vouchers: VoucherRecord[];
   inquiries: InquiryRecord[];
   chats: ChatThreadRecord[];
+  paymentLedger: PaymentLedgerRecord[];
+  shippingEvents: ShippingEventRecord[];
+  activityLogs: ActivityLogRecord[];
+  storeSettings: StoreSettingsRecord;
+  customerNotes: Record<string, CustomerNoteRecord>;
+  salesByKey: Record<string, number>;
   onSignIn: () => void;
   onClearAuthError: () => void;
   onBackToStore: () => void;
@@ -117,6 +130,23 @@ interface AdminPageProps {
     files: File[];
     onFileProgress?: (index: number, pct: number) => void;
   }) => Promise<void>;
+  onSaveStoreSettings: (patch: {
+    deletedVoucherCodes?: string[];
+    announcementEnabled?: boolean;
+    announcementText?: string;
+  }) => Promise<void>;
+  onSaveCustomerNote: (input: {
+    customerKey: string;
+    customerName: string;
+    customerPhone: string;
+    note: string;
+    tag: CustomerCrmTag;
+  }) => Promise<void>;
+  onSyncServerDataToFirestore: () => Promise<{
+    paymentSynced: number;
+    shippingSynced: number;
+  }>;
+  onRecordDatabaseBackup: () => Promise<void>;
 }
 
 interface GhnWebhookLogEntry {
@@ -159,6 +189,12 @@ export function AdminPage({
   vouchers,
   inquiries,
   chats,
+  paymentLedger,
+  shippingEvents,
+  activityLogs,
+  storeSettings,
+  customerNotes,
+  salesByKey,
   onSignIn,
   onClearAuthError,
   onBackToStore,
@@ -176,9 +212,20 @@ export function AdminPage({
   onDeleteInquiry,
   onMarkChatRead,
   onSendAdminReply,
+  onSaveStoreSettings,
+  onSaveCustomerNote,
+  onSyncServerDataToFirestore,
+  onRecordDatabaseBackup,
 }: AdminPageProps) {
   const [activeTab, setActiveTab] = useState<
-    'analytics' | 'orders' | 'messages' | 'products' | 'vouchers' | 'crm' | 'reviews'
+    | 'analytics'
+    | 'orders'
+    | 'messages'
+    | 'products'
+    | 'vouchers'
+    | 'crm'
+    | 'reviews'
+    | 'database'
   >('analytics');
   const [orderSearch, setOrderSearch] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState<
@@ -644,18 +691,41 @@ export function AdminPage({
   const loadSepayLedger = useCallback(async () => {
     setLoadingLedger(true);
     try {
-      const token = await onGetAdminToken();
-      if (!token) return;
-      const resp = await fetch('/api/payments/ledger', {
-        headers: { Authorization: `Bearer ${token}` },
+      const mergedMap = new Map<string, LedgerEntry>();
+      paymentLedger.forEach((tx) => {
+        mergedMap.set(tx.orderCode, {
+          orderCode: tx.orderCode,
+          sepayTransactionId: tx.sepayTransactionId,
+          gateway: tx.gateway,
+          referenceCode: tx.referenceCode,
+          paidAmount: tx.paidAmount,
+          transactionDate: tx.transactionDate,
+          content: tx.content,
+          paidAtIso: tx.paidAtIso,
+          source: tx.source,
+        });
       });
-      if (!resp.ok) return;
-      const data = (await resp.json()) as { transactions?: LedgerEntry[] };
-      setLedgerTransactions(Array.isArray(data.transactions) ? data.transactions : []);
+
+      const token = await onGetAdminToken();
+      if (token) {
+        const resp = await fetch('/api/payments/ledger', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (resp.ok) {
+          const data = (await resp.json()) as { transactions?: LedgerEntry[] };
+          const serverList = Array.isArray(data.transactions) ? data.transactions : [];
+          serverList.forEach((tx) => mergedMap.set(tx.orderCode, tx));
+        }
+      }
+
+      const combined = Array.from(mergedMap.values()).sort(
+        (a, b) => new Date(b.paidAtIso).getTime() - new Date(a.paidAtIso).getTime(),
+      );
+      setLedgerTransactions(combined);
     } finally {
       setLoadingLedger(false);
     }
-  }, [onGetAdminToken]);
+  }, [onGetAdminToken, paymentLedger]);
 
   useEffect(() => {
     if (isAdmin && activeTab === 'orders' && showLedger) {
@@ -1146,6 +1216,7 @@ export function AdminPage({
                 { id: 'vouchers', label: `Mã ưu đãi (${vouchers.length})` },
                 { id: 'crm', label: `Khách hàng (${inquiries.length})` },
                 { id: 'reviews', label: `Đánh giá (${reviews.length})` },
+                { id: 'database', label: 'Cơ sở dữ liệu' },
               ] as const
             ).map((t) => (
               <button
@@ -2650,8 +2721,10 @@ export function AdminPage({
             <AdminCrmInquiriesPanel
               orders={orders}
               inquiries={inquiries}
+              customerNotes={customerNotes}
               onUpdateInquiryStatus={onUpdateInquiryStatus}
               onDeleteInquiry={onDeleteInquiry}
+              onSaveCustomerNote={onSaveCustomerNote}
             />
           )}
 
@@ -2733,6 +2806,27 @@ export function AdminPage({
                 )}
               </div>
             </div>
+          )}
+
+          {/* TAB 7: DATABASE & BACKUP CONSOLE */}
+          {activeTab === 'database' && (
+            <AdminDatabasePanel
+              products={products}
+              orders={orders}
+              reviews={reviews}
+              vouchers={vouchers}
+              inquiries={inquiries}
+              chats={chats}
+              paymentLedger={paymentLedger}
+              shippingEvents={shippingEvents}
+              activityLogs={activityLogs}
+              storeSettings={storeSettings}
+              customerNotes={customerNotes}
+              salesByKey={salesByKey}
+              onSaveStoreSettings={onSaveStoreSettings}
+              onSyncServerDataToFirestore={onSyncServerDataToFirestore}
+              onRecordDatabaseBackup={onRecordDatabaseBackup}
+            />
           )}
         </>
       )}

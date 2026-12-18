@@ -1,13 +1,27 @@
-import { Download, Search, Trash2 } from 'lucide-react';
+import { Download, Save, Search, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { formatShortDate, formatVnd } from '../../lib/format';
-import type { InquiryRecord, InquiryStatus, OrderRecord } from '../../types/store';
+import type {
+  CustomerCrmTag,
+  CustomerNoteRecord,
+  InquiryRecord,
+  InquiryStatus,
+  OrderRecord,
+} from '../../types/store';
 
 interface AdminCrmInquiriesPanelProps {
   orders: OrderRecord[];
   inquiries: InquiryRecord[];
+  customerNotes: Record<string, CustomerNoteRecord>;
   onUpdateInquiryStatus: (inquiryId: string, status: InquiryStatus) => Promise<void>;
   onDeleteInquiry: (inquiryId: string) => Promise<void>;
+  onSaveCustomerNote: (input: {
+    customerKey: string;
+    customerName: string;
+    customerPhone: string;
+    note: string;
+    tag: CustomerCrmTag;
+  }) => Promise<void>;
 }
 
 const INQUIRY_TYPE_LABEL: Record<InquiryRecord['type'], string> = {
@@ -22,15 +36,28 @@ const INQUIRY_STATUS_LABEL: Record<InquiryStatus, string> = {
   RESOLVED: 'Hoàn tất',
 };
 
+const CRM_TAG_LABELS: Record<CustomerCrmTag, string> = {
+  REGULAR: 'Thường',
+  VIP: 'VIP',
+  ARCHITECT: 'Kiến trúc sư',
+  PRIORITY: 'Ưu tiên',
+};
+
 export function AdminCrmInquiriesPanel({
   orders,
   inquiries,
+  customerNotes,
   onUpdateInquiryStatus,
   onDeleteInquiry,
+  onSaveCustomerNote,
 }: AdminCrmInquiriesPanelProps) {
   const [subView, setSubView] = useState<'customers' | 'inquiries'>('customers');
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'ALL' | InquiryRecord['type']>('ALL');
+  const [editingCustomerKey, setEditingCustomerKey] = useState<string | null>(null);
+  const [draftTag, setDraftTag] = useState<CustomerCrmTag>('REGULAR');
+  const [draftNote, setDraftNote] = useState('');
+  const [savingNote, setSavingNote] = useState(false);
 
   const customers = useMemo(() => {
     const map = new Map<
@@ -47,7 +74,8 @@ export function AdminCrmInquiriesPanel({
     >();
 
     orders.forEach((o) => {
-      const key = o.customerPhone.replace(/\s+/g, '') || o.userId;
+      const rawKey = o.customerPhone.replace(/\s+/g, '') || o.userId;
+      const key = rawKey.replace(/[^a-zA-Z0-9_\-]/g, '_');
       const cur = map.get(key);
       const validAmount = o.status !== 'CANCELLED' ? o.totalAmount : 0;
       if (!cur) {
@@ -77,10 +105,13 @@ export function AdminCrmInquiriesPanel({
     return Array.from(map.values())
       .filter((c) => {
         if (!q) return true;
-        return `${c.name} ${c.phone} ${c.city}`.toLowerCase().includes(q);
+        const crm = customerNotes[c.key];
+        return `${c.name} ${c.phone} ${c.city} ${crm?.note || ''} ${crm?.tag || ''}`
+          .toLowerCase()
+          .includes(q);
       })
       .sort((a, b) => b.totalSpent - a.totalSpent);
-  }, [orders, search]);
+  }, [orders, search, customerNotes]);
 
   const filteredInquiries = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -94,15 +125,29 @@ export function AdminCrmInquiriesPanel({
   }, [inquiries, search, typeFilter]);
 
   const handleExportCustomersCsv = () => {
-    const header = ['Khach hang', 'So dien thoai', 'Thanh pho', 'So don', 'Tong chi tieu', 'Don gan nhat'];
-    const rows = customers.map((c) => [
-      `"${c.name.replace(/"/g, '""')}"`,
-      `"${c.phone}"`,
-      `"${c.city.replace(/"/g, '""')}"`,
-      c.orderCount,
-      c.totalSpent,
-      formatShortDate(c.lastOrderIso),
-    ]);
+    const header = [
+      'Khach hang',
+      'So dien thoai',
+      'Thanh pho',
+      'Phan nhom CRM',
+      'Ghi chu',
+      'So don',
+      'Tong chi tieu',
+      'Don gan nhat',
+    ];
+    const rows = customers.map((c) => {
+      const crm = customerNotes[c.key];
+      return [
+        `"${c.name.replace(/"/g, '""')}"`,
+        `"${c.phone}"`,
+        `"${c.city.replace(/"/g, '""')}"`,
+        `"${crm ? CRM_TAG_LABELS[crm.tag] : 'Thường'}"`,
+        `"${(crm?.note || '').replace(/"/g, '""')}"`,
+        c.orderCount,
+        c.totalSpent,
+        formatShortDate(c.lastOrderIso),
+      ];
+    });
     const csv = '\uFEFF' + [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -111,6 +156,33 @@ export function AdminCrmInquiriesPanel({
     a.download = `hien-studio-khach-hang.csv`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const openNoteEditor = (c: { key: string }) => {
+    if (editingCustomerKey === c.key) {
+      setEditingCustomerKey(null);
+      return;
+    }
+    const existing = customerNotes[c.key];
+    setEditingCustomerKey(c.key);
+    setDraftTag(existing?.tag || 'REGULAR');
+    setDraftNote(existing?.note || '');
+  };
+
+  const handleSaveNote = async (c: { key: string; name: string; phone: string }) => {
+    setSavingNote(true);
+    try {
+      await onSaveCustomerNote({
+        customerKey: c.key,
+        customerName: c.name,
+        customerPhone: c.phone,
+        tag: draftTag,
+        note: draftNote,
+      });
+      setEditingCustomerKey(null);
+    } finally {
+      setSavingNote(false);
+    }
   };
 
   return (
@@ -144,7 +216,7 @@ export function AdminCrmInquiriesPanel({
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tìm tên, email, SĐT..."
+              placeholder="Tìm tên, email, SĐT, ghi chú..."
               className="w-full h-9 pl-8 pr-3 bg-white border border-[#DCDCD6] text-xs focus:outline-none focus:border-[#141413]"
             />
           </div>
@@ -186,26 +258,95 @@ export function AdminCrmInquiriesPanel({
                   <th className="py-3 px-4 font-medium">Khách hàng</th>
                   <th className="py-3 px-4 font-medium">Số điện thoại</th>
                   <th className="py-3 px-4 font-medium">Khu vực</th>
+                  <th className="py-3 px-4 font-medium">Nhóm &amp; Ghi chú</th>
                   <th className="py-3 px-4 font-medium text-right">Số đơn</th>
                   <th className="py-3 px-4 font-medium text-right">Tổng chi tiêu</th>
-                  <th className="py-3 px-4 font-medium text-right">Đơn gần nhất</th>
+                  <th className="py-3 px-4 font-medium text-right">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#ECECE7]">
-                {customers.map((c) => (
-                  <tr key={c.key} className="hover:bg-[#F9F9F7]">
-                    <td className="py-3 px-4 font-medium text-[#141413]">{c.name}</td>
-                    <td className="py-3 px-4 font-mono-tabular text-[#5A5A54]">{c.phone}</td>
-                    <td className="py-3 px-4 text-[#5A5A54]">{c.city}</td>
-                    <td className="py-3 px-4 font-mono-tabular text-right">{c.orderCount}</td>
-                    <td className="py-3 px-4 font-mono-tabular font-semibold text-right text-[#141413]">
-                      {formatVnd(c.totalSpent)}
-                    </td>
-                    <td className="py-3 px-4 font-mono-tabular text-right text-[#5A5A54]">
-                      {formatShortDate(c.lastOrderIso)}
-                    </td>
-                  </tr>
-                ))}
+                {customers.map((c) => {
+                  const crm = customerNotes[c.key];
+                  const isEditing = editingCustomerKey === c.key;
+                  return (
+                    <tr key={c.key} className="hover:bg-[#F9F9F7] align-top">
+                      <td className="py-3 px-4 font-medium text-[#141413]">{c.name}</td>
+                      <td className="py-3 px-4 font-mono-tabular text-[#5A5A54]">{c.phone}</td>
+                      <td className="py-3 px-4 text-[#5A5A54]">{c.city}</td>
+                      <td className="py-3 px-4 min-w-[220px]">
+                        {isEditing ? (
+                          <div className="space-y-2">
+                            <select
+                              value={draftTag}
+                              onChange={(e) => setDraftTag(e.target.value as CustomerCrmTag)}
+                              className="w-full h-8 px-2 bg-white border border-[#DCDCD6] text-xs"
+                            >
+                              {Object.entries(CRM_TAG_LABELS).map(([k, lbl]) => (
+                                <option key={k} value={k}>
+                                  {lbl}
+                                </option>
+                              ))}
+                            </select>
+                            <textarea
+                              rows={2}
+                              maxLength={500}
+                              value={draftNote}
+                              onChange={(e) => setDraftNote(e.target.value)}
+                              placeholder="Ghi chú sở thích, vật liệu, lưu ý giao..."
+                              className="w-full p-2 bg-white border border-[#DCDCD6] text-xs focus:outline-none focus:border-[#141413]"
+                            />
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={savingNote}
+                                onClick={() => void handleSaveNote(c)}
+                                className="h-7 px-3 bg-[#141413] text-white text-[11px] font-medium hover:bg-[#1B43D6] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                              >
+                                <Save className="w-3 h-3" />
+                                <span>{savingNote ? 'Đang lưu...' : 'Lưu DB'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingCustomerKey(null)}
+                                className="h-7 px-2.5 border border-[#DCDCD6] text-[11px] text-[#5A5A54] cursor-pointer"
+                              >
+                                Hủy
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-0.5">
+                            <span
+                              className={`text-[11px] font-semibold ${
+                                crm?.tag === 'VIP' || crm?.tag === 'PRIORITY'
+                                  ? 'text-[#1B43D6]'
+                                  : 'text-[#5A5A54]'
+                              }`}
+                            >
+                              {crm ? CRM_TAG_LABELS[crm.tag] : 'Thường'}
+                            </span>
+                            {crm?.note && (
+                              <p className="text-[11px] text-[#3A3A35] leading-snug">{crm.note}</p>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 font-mono-tabular text-right">{c.orderCount}</td>
+                      <td className="py-3 px-4 font-mono-tabular font-semibold text-right text-[#141413]">
+                        {formatVnd(c.totalSpent)}
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <button
+                          type="button"
+                          onClick={() => openNoteEditor(c)}
+                          className="text-[#1B43D6] hover:underline font-medium cursor-pointer"
+                        >
+                          {isEditing ? 'Đóng' : crm ? 'Sửa ghi chú' : 'Thêm ghi chú'}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -278,3 +419,4 @@ export function AdminCrmInquiriesPanel({
     </div>
   );
 }
+

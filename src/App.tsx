@@ -56,6 +56,9 @@ import { uploadChatMediaFile } from './lib/chatMedia';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from './lib/firebase';
 import { formatVnd, STORE_VOUCHERS } from './lib/format';
 import type {
+  ActivityLogAction,
+  ActivityLogRecord,
+  ActivityLogTargetType,
   AfterSalesStatus,
   AfterSalesType,
   AuthErrorState,
@@ -64,6 +67,8 @@ import type {
   ChatMessageRecord,
   ChatOrderRef,
   ChatThreadRecord,
+  CustomerCrmTag,
+  CustomerNoteRecord,
   InquiryRecord,
   InquiryStatus,
   InquiryType,
@@ -71,6 +76,8 @@ import type {
   OrderLineItem,
   OrderRecord,
   OrderStatus,
+  PaymentLedgerRecord,
+  PaymentLedgerSource,
   PaymentMethod,
   PaymentStatus,
   Product,
@@ -78,6 +85,9 @@ import type {
   ProductReview,
   ProductSpec,
   ProductVariant,
+  ShippingEventRecord,
+  ShippingEventSource,
+  StoreSettingsRecord,
   UserProfileData,
   VatInvoiceInfo,
   VoucherRecord,
@@ -155,7 +165,18 @@ export default function App() {
   const [salesByKey, setSalesByKey] = useState<Record<string, number>>({});
   const [cloudVouchers, setCloudVouchers] = useState<Record<string, VoucherRecord>>({});
   const [deletedVoucherCodes, setDeletedVoucherCodes] = useState<string[]>([]);
+  const [storeSettings, setStoreSettings] = useState<StoreSettingsRecord>({
+    id: 'default',
+    deletedVoucherCodes: [],
+    announcementEnabled: false,
+    announcementText: '',
+    updatedAtIso: new Date().toISOString(),
+  });
   const [inquiries, setInquiries] = useState<InquiryRecord[]>([]);
+  const [paymentLedger, setPaymentLedger] = useState<PaymentLedgerRecord[]>([]);
+  const [shippingEvents, setShippingEvents] = useState<ShippingEventRecord[]>([]);
+  const [activityLogs, setActivityLogs] = useState<ActivityLogRecord[]>([]);
+  const [customerNotes, setCustomerNotes] = useState<Record<string, CustomerNoteRecord>>({});
   const [cart, setCart] = useState<CartEntry[]>(() => readLocalJson<CartEntry[]>(LS_CART_KEY, []));
   const [wishlist, setWishlist] = useState<string[]>(() =>
     readLocalJson<string[]>(LS_WISHLIST_KEY, []),
@@ -361,6 +382,42 @@ export default function App() {
         setCloudVouchers(next);
       },
       (err) => handleFirestoreError(err, OperationType.LIST, path),
+    );
+    return unsub;
+  }, []);
+
+  // Persistent Store Settings Listener (deleted default vouchers & announcement banner)
+  useEffect(() => {
+    const settingsPath = 'store_settings/default';
+    const unsub = onSnapshot(
+      doc(db, 'store_settings', 'default'),
+      (snap) => {
+        if (!snap.exists()) {
+          setDeletedVoucherCodes([]);
+          setStoreSettings({
+            id: 'default',
+            deletedVoucherCodes: [],
+            announcementEnabled: false,
+            announcementText: '',
+            updatedAtIso: new Date().toISOString(),
+          });
+          return;
+        }
+        const data = snap.data();
+        const deleted = Array.isArray(data.deletedVoucherCodes)
+          ? data.deletedVoucherCodes.map((c) => String(c).toUpperCase()).slice(0, 50)
+          : [];
+        setDeletedVoucherCodes(deleted);
+        setStoreSettings({
+          id: snap.id,
+          deletedVoucherCodes: deleted,
+          announcementEnabled: Boolean(data.announcementEnabled),
+          announcementText: String(data.announcementText || ''),
+          updatedByEmail: data.updatedByEmail ? String(data.updatedByEmail) : undefined,
+          updatedAtIso: timestampToIso(data.updatedAt),
+        });
+      },
+      (err) => handleFirestoreError(err, OperationType.GET, settingsPath),
     );
     return unsub;
   }, []);
@@ -816,9 +873,108 @@ export default function App() {
       (err) => handleFirestoreError(err, OperationType.LIST, inquiriesPath),
     );
 
+    const ledgerPath = 'payment_ledger';
+    const unsubLedger = onSnapshot(
+      query(collection(db, ledgerPath), orderBy('updatedAt', 'desc'), limit(100)),
+      (snap) => {
+        const list: PaymentLedgerRecord[] = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            orderCode: String(data.orderCode || d.id),
+            sepayTransactionId: String(data.sepayTransactionId || ''),
+            gateway: String(data.gateway || 'VietinBank'),
+            referenceCode: String(data.referenceCode || ''),
+            paidAmount: Number(data.paidAmount || 0),
+            transactionDate: String(data.transactionDate || ''),
+            content: String(data.content || ''),
+            paidAtIso: String(data.paidAtIso || ''),
+            source: (data.source as PaymentLedgerSource) || 'sepay_api',
+            recordedByUid: String(data.recordedByUid || ''),
+            createdAtIso: timestampToIso(data.createdAt),
+            updatedAtIso: timestampToIso(data.updatedAt),
+          };
+        });
+        setPaymentLedger(list);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, ledgerPath),
+    );
+
+    const shipPath = 'shipping_events';
+    const unsubShip = onSnapshot(
+      query(collection(db, shipPath), orderBy('createdAt', 'desc'), limit(100)),
+      (snap) => {
+        const list: ShippingEventRecord[] = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            trackingCode: String(data.trackingCode || ''),
+            clientOrderCode: String(data.clientOrderCode || ''),
+            ghnStatus: String(data.ghnStatus || ''),
+            ghnStatusLabel: String(data.ghnStatusLabel || ''),
+            mappedStatus: (data.mappedStatus as OrderStatus) || null,
+            description: String(data.description || ''),
+            receivedAtIso: String(data.receivedAtIso || ''),
+            source: (data.source as ShippingEventSource) || 'ghn_webhook',
+            createdAtIso: timestampToIso(data.createdAt),
+          };
+        });
+        setShippingEvents(list);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, shipPath),
+    );
+
+    const logsPath = 'activity_logs';
+    const unsubLogs = onSnapshot(
+      query(collection(db, logsPath), orderBy('createdAt', 'desc'), limit(120)),
+      (snap) => {
+        const list: ActivityLogRecord[] = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            actorUid: String(data.actorUid || ''),
+            actorEmail: data.actorEmail ? String(data.actorEmail) : undefined,
+            actorRole: (data.actorRole as ActivityLogRecord['actorRole']) || 'ADMIN',
+            action: data.action as ActivityLogAction,
+            targetType: data.targetType as ActivityLogTargetType,
+            targetId: String(data.targetId || ''),
+            summary: String(data.summary || ''),
+            createdAtIso: timestampToIso(data.createdAt),
+          };
+        });
+        setActivityLogs(list);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, logsPath),
+    );
+
+    const notesPath = 'customer_notes';
+    const unsubNotes = onSnapshot(
+      query(collection(db, notesPath), limit(100)),
+      (snap) => {
+        const map: Record<string, CustomerNoteRecord> = {};
+        snap.docs.forEach((d) => {
+          const data = d.data();
+          map[d.id] = {
+            customerKey: String(data.customerKey || d.id),
+            customerName: String(data.customerName || 'Khách hàng'),
+            customerPhone: String(data.customerPhone || ''),
+            note: String(data.note || ''),
+            tag: (data.tag as CustomerCrmTag) || 'REGULAR',
+            updatedByEmail: data.updatedByEmail ? String(data.updatedByEmail) : undefined,
+            updatedAtIso: timestampToIso(data.updatedAt),
+          };
+        });
+        setCustomerNotes(map);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, notesPath),
+    );
+
     return () => {
       unsubOrders();
       unsubInq();
+      unsubLedger();
+      unsubShip();
+      unsubLogs();
+      unsubNotes();
     };
   }, [authReady, isAdmin]);
 
@@ -1460,6 +1616,110 @@ export default function App() {
     [],
   );
 
+  const appendActivityLog = useCallback(
+    async (input: {
+      action: ActivityLogAction;
+      targetType: ActivityLogTargetType;
+      targetId: string;
+      summary: string;
+    }) => {
+      if (!user || !isEmailVerified) return;
+      const logId = `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const safeTargetId = input.targetId.replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 128) || 'system';
+      await setDoc(doc(db, 'activity_logs', logId), {
+        id: logId,
+        actorUid: user.uid,
+        ...(user.email ? { actorEmail: user.email.slice(0, 160) } : {}),
+        actorRole: isAdmin ? 'ADMIN' : 'CUSTOMER',
+        action: input.action,
+        targetType: input.targetType,
+        targetId: safeTargetId,
+        summary: input.summary.trim().slice(0, 300),
+        createdAt: serverTimestamp(),
+      }).catch(() => undefined);
+    },
+    [user, isEmailVerified, isAdmin],
+  );
+
+  const persistPaymentLedgerRecord = useCallback(
+    async (entry: {
+      orderCode: string;
+      sepayTransactionId?: string;
+      gateway: string;
+      referenceCode?: string;
+      paidAmount: number;
+      transactionDate?: string;
+      content?: string;
+      paidAtIso: string;
+      source: PaymentLedgerSource;
+    }) => {
+      if (!user || !isEmailVerified) return;
+      const cleanCode = entry.orderCode.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+      if (cleanCode.length < 4) return;
+      const ref = doc(db, 'payment_ledger', cleanCode);
+      const snap = await getDoc(ref).catch(() => null);
+      if (snap && snap.exists() && !isAdmin) {
+        return;
+      }
+      const payload = {
+        orderCode: cleanCode,
+        sepayTransactionId: (entry.sepayTransactionId || entry.referenceCode || cleanCode).slice(0, 80),
+        gateway: (entry.gateway || 'VietinBank').slice(0, 80),
+        referenceCode: (entry.referenceCode || cleanCode).slice(0, 80),
+        paidAmount: Math.max(0, Math.round(entry.paidAmount)),
+        transactionDate: (entry.transactionDate || entry.paidAtIso).slice(0, 48),
+        content: (entry.content || `Thanh toán đơn #${cleanCode}`).slice(0, 300),
+        paidAtIso: entry.paidAtIso.slice(0, 48),
+        source: entry.source,
+        recordedByUid: user.uid,
+        updatedAt: serverTimestamp(),
+      };
+      if (snap && snap.exists()) {
+        await updateDoc(ref, payload).catch(() => undefined);
+      } else {
+        await setDoc(ref, {
+          ...payload,
+          createdAt: serverTimestamp(),
+        }).catch(() => undefined);
+      }
+    },
+    [user, isEmailVerified, isAdmin],
+  );
+
+  const persistShippingEventRecord = useCallback(
+    async (entry: {
+      id: string;
+      trackingCode: string;
+      clientOrderCode: string;
+      ghnStatus: string;
+      ghnStatusLabel: string;
+      mappedStatus?: OrderStatus | null;
+      description: string;
+      receivedAtIso: string;
+      source: ShippingEventSource;
+    }) => {
+      if (!user || !isAdmin) return;
+      const safeId = entry.id.replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 128);
+      if (!safeId) return;
+      const ref = doc(db, 'shipping_events', safeId);
+      const snap = await getDoc(ref).catch(() => null);
+      if (snap && snap.exists()) return;
+      await setDoc(ref, {
+        id: safeId,
+        trackingCode: entry.trackingCode.slice(0, 64),
+        clientOrderCode: entry.clientOrderCode.slice(0, 32),
+        ghnStatus: entry.ghnStatus.slice(0, 64),
+        ghnStatusLabel: entry.ghnStatusLabel.slice(0, 120),
+        ...(entry.mappedStatus ? { mappedStatus: entry.mappedStatus } : {}),
+        description: entry.description.slice(0, 300),
+        receivedAtIso: entry.receivedAtIso.slice(0, 48),
+        source: entry.source,
+        createdAt: serverTimestamp(),
+      }).catch(() => undefined);
+    },
+    [user, isAdmin],
+  );
+
   const handlePlaceOrder = async (payload: {
     orderCode: string;
     customerName: string;
@@ -1578,6 +1838,12 @@ export default function App() {
           batch.delete(doc(db, 'users', user.uid, 'cart', c.id));
         });
         await batch.commit();
+        void appendActivityLog({
+          action: 'ORDER_CREATED',
+          targetType: 'ORDER',
+          targetId: payload.orderCode,
+          summary: `Khách ${payload.customerName} tạo đơn #${payload.orderCode} (${formatVnd(payload.totalAmount)})`,
+        });
       } catch (err) {
         handleFirestoreError(err, OperationType.CREATE, path);
       }
@@ -1653,6 +1919,20 @@ export default function App() {
             paymentStatus: 'PAID',
             updatedAt: serverTimestamp(),
           }).catch(() => undefined);
+          void persistPaymentLedgerRecord({
+            orderCode,
+            gateway: payment.gateway,
+            referenceCode: payment.referenceCode,
+            paidAmount: payment.paidAmount,
+            paidAtIso: payment.paidAtIso,
+            source: isAdmin ? 'admin_reconciled' : 'sepay_api',
+          });
+          void appendActivityLog({
+            action: 'PAYMENT_CONFIRMED',
+            targetType: 'PAYMENT',
+            targetId: orderCode,
+            summary: `Xác nhận thanh toán ${formatVnd(payment.paidAmount)} cho đơn #${orderCode} (${payment.gateway})`,
+          });
           showToast(`Đơn #${orderCode} đã xác nhận thanh toán thành công!`);
         } catch (err) {
           handleFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`);
@@ -1696,6 +1976,23 @@ export default function App() {
         status: nextStatus,
         updatedAt: serverTimestamp(),
       }).catch(() => undefined);
+      void persistShippingEventRecord({
+        id: `ghn_create_${orderCode}_${Date.now()}`,
+        trackingCode: shipment.trackingCode,
+        clientOrderCode: orderCode,
+        ghnStatus: 'ready_to_pick',
+        ghnStatusLabel: 'Đã tạo vận đơn GHN',
+        mappedStatus: nextStatus,
+        description: `Tạo vận đơn ${shipment.trackingCode} (${shipment.carrier})`,
+        receivedAtIso: new Date().toISOString(),
+        source: 'admin_manual',
+      });
+      void appendActivityLog({
+        action: 'GHN_SYNCED',
+        targetType: 'SHIPPING',
+        targetId: orderCode,
+        summary: `Gắn vận đơn ${shipment.trackingCode} cho đơn #${orderCode}`,
+      });
       showToast(`Đã tạo vận đơn GHN ${shipment.trackingCode} cho đơn #${orderCode}.`);
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`);
@@ -1807,6 +2104,28 @@ export default function App() {
         if (nextStatus === 'CANCELLED' && current.status !== 'CANCELLED') {
           await adjustVariantSoldCount(current.items, -1);
         }
+        void persistShippingEventRecord({
+          id: `ghn_sync_${current.orderCode}_${upd.ghnStatus}_${Date.now()}`,
+          trackingCode: upd.trackingCode || current.trackingCode || '',
+          clientOrderCode: current.orderCode,
+          ghnStatus: upd.ghnStatus,
+          ghnStatusLabel: upd.ghnStatusLabel,
+          mappedStatus: upd.mappedStatus,
+          description: `Đồng bộ tự động từ ${upd.source}: ${upd.ghnStatusLabel}`,
+          receivedAtIso: new Date().toISOString(),
+          source:
+            upd.source === 'ghn_test_sim'
+              ? 'ghn_test_sim'
+              : upd.source === 'ghn_webhook'
+                ? 'ghn_webhook'
+                : 'ghn_api',
+        });
+        void appendActivityLog({
+          action: 'GHN_SYNCED',
+          targetType: 'SHIPPING',
+          targetId: current.orderCode,
+          summary: `Đồng bộ GHN (${upd.ghnStatusLabel}) cho đơn #${current.orderCode}`,
+        });
         updatedCount += 1;
       }
 
@@ -1815,7 +2134,15 @@ export default function App() {
       }
       return { checked: data.checkedCount ?? candidates.length, updated: updatedCount };
     },
-    [user, isAdmin, adminOrders, adjustVariantSoldCount, showToast],
+    [
+      user,
+      isAdmin,
+      adminOrders,
+      adjustVariantSoldCount,
+      persistShippingEventRecord,
+      appendActivityLog,
+      showToast,
+    ],
   );
 
   const handleCancelOrder = async (orderId: string) => {
@@ -1841,6 +2168,12 @@ export default function App() {
           updatedAt: serverTimestamp(),
         }).catch(() => undefined);
         await adjustVariantSoldCount(cloudTarget.items, -1);
+        void appendActivityLog({
+          action: 'ORDER_CANCELLED',
+          targetType: 'ORDER',
+          targetId: cloudTarget.orderCode,
+          summary: `Khách hủy đơn #${cloudTarget.orderCode} và hoàn tồn kho`,
+        });
         showToast('Đã hủy đơn hàng và hoàn tồn kho.');
       } catch (err) {
         handleFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`);
@@ -1964,6 +2297,12 @@ export default function App() {
           }).catch(() => undefined);
         }
 
+        void appendActivityLog({
+          action: 'ORDER_EDITED_BY_CUSTOMER',
+          targetType: 'ORDER',
+          targetId: cloudTarget.orderCode,
+          summary: `Khách chỉnh sửa chi tiết đơn #${cloudTarget.orderCode} (${formatVnd(payload.totalAmount)})`,
+        });
         showToast(`Đã cập nhật toàn bộ đơn #${cloudTarget.orderCode}.`);
       } catch (err) {
         handleFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`);
@@ -2139,6 +2478,12 @@ export default function App() {
         ) {
           await adjustVariantSoldCount(target.items, 1);
         }
+        void appendActivityLog({
+          action: 'ORDER_UPDATED',
+          targetType: 'ORDER',
+          targetId: target.orderCode,
+          summary: `Admin cập nhật đơn #${target.orderCode}${patch.status ? ` → ${patch.status}` : ''}${patch.trackingCode ? ` (Vận đơn ${patch.trackingCode})` : ''}`,
+        });
       }
       showToast('Đã cập nhật đơn hàng & vận đơn.');
     } catch (err) {
@@ -2188,6 +2533,12 @@ export default function App() {
         updatedAt: serverTimestamp(),
       }).catch(() => undefined);
 
+      void appendActivityLog({
+        action: 'AFTER_SALES_RESOLVED',
+        targetType: 'ORDER',
+        targetId: target.orderCode,
+        summary: `Admin xử lý Đổi/Trả đơn #${target.orderCode}: ${status}`,
+      });
       showToast(
         shouldMarkRefunded
           ? `Đã hoàn tất trả hàng & hoàn tiền cho đơn #${target.orderCode}.`
@@ -2232,7 +2583,55 @@ export default function App() {
           }).catch(() => undefined);
         }
       }
+      void appendActivityLog({
+        action: 'PRODUCT_SAVED',
+        targetType: 'PRODUCT',
+        targetId: prod.id,
+        summary: `Cập nhật sản phẩm "${prod.name}" (${prod.sku}) · ${formatVnd(prod.price)}`,
+      });
       showToast(`Đã lưu cập nhật "${prod.name}".`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, path);
+    }
+  };
+
+  const handleSaveStoreSettings = async (patch: {
+    deletedVoucherCodes?: string[];
+    announcementEnabled?: boolean;
+    announcementText?: string;
+  }) => {
+    if (!isAdmin) return;
+    const path = 'store_settings/default';
+    const nextDeleted = Array.from(
+      new Set(
+        (patch.deletedVoucherCodes ?? storeSettings.deletedVoucherCodes)
+          .map((c) => c.trim().toUpperCase())
+          .filter(Boolean),
+      ),
+    ).slice(0, 50);
+    const nextAnnouncementEnabled =
+      patch.announcementEnabled ?? storeSettings.announcementEnabled;
+    const nextAnnouncementText = (
+      patch.announcementText ?? storeSettings.announcementText
+    )
+      .trim()
+      .slice(0, 240);
+
+    try {
+      await setDoc(doc(db, 'store_settings', 'default'), {
+        id: 'default',
+        deletedVoucherCodes: nextDeleted,
+        announcementEnabled: nextAnnouncementEnabled,
+        announcementText: nextAnnouncementText,
+        ...(user?.email ? { updatedByEmail: user.email.slice(0, 160) } : {}),
+        updatedAt: serverTimestamp(),
+      });
+      void appendActivityLog({
+        action: 'SETTINGS_UPDATED',
+        targetType: 'SETTINGS',
+        targetId: 'default',
+        summary: 'Cập nhật cấu hình cửa hàng & danh sách ưu đãi',
+      });
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, path);
     }
@@ -2252,7 +2651,17 @@ export default function App() {
         active: voucher.active,
         updatedAt: serverTimestamp(),
       });
-      setDeletedVoucherCodes((prev) => prev.filter((c) => c !== voucher.code));
+      if (deletedVoucherCodes.includes(voucher.code)) {
+        const nextDeleted = deletedVoucherCodes.filter((c) => c !== voucher.code);
+        setDeletedVoucherCodes(nextDeleted);
+        await handleSaveStoreSettings({ deletedVoucherCodes: nextDeleted });
+      }
+      void appendActivityLog({
+        action: 'VOUCHER_SAVED',
+        targetType: 'VOUCHER',
+        targetId: voucher.code,
+        summary: `Lưu mã ưu đãi ${voucher.code} (${voucher.active ? 'Hoạt động' : 'Tạm ngưng'})`,
+      });
       showToast(`Đã lưu mã ưu đãi ${voucher.code}.`);
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, path);
@@ -2265,12 +2674,137 @@ export default function App() {
       if (cloudVouchers[code]) {
         await deleteDoc(doc(db, 'vouchers', code));
       }
-      setDeletedVoucherCodes((prev) => [...prev, code]);
+      const nextDeleted = Array.from(new Set([...deletedVoucherCodes, code])).slice(0, 50);
+      setDeletedVoucherCodes(nextDeleted);
+      await handleSaveStoreSettings({ deletedVoucherCodes: nextDeleted });
+      void appendActivityLog({
+        action: 'VOUCHER_DELETED',
+        targetType: 'VOUCHER',
+        targetId: code,
+        summary: `Xóa/ẩn mã ưu đãi ${code}`,
+      });
       showToast(`Đã xóa mã ưu đãi ${code}.`);
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, path);
     }
   };
+
+  const handleSaveCustomerNote = async (input: {
+    customerKey: string;
+    customerName: string;
+    customerPhone: string;
+    note: string;
+    tag: CustomerCrmTag;
+  }) => {
+    if (!isAdmin) return;
+    const safeKey = input.customerKey.replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 128);
+    if (!safeKey) return;
+    const path = `customer_notes/${safeKey}`;
+    try {
+      await setDoc(doc(db, 'customer_notes', safeKey), {
+        customerKey: safeKey,
+        customerName: input.customerName.trim().slice(0, 100) || 'Khách hàng',
+        customerPhone: input.customerPhone.trim().slice(0, 24),
+        note: input.note.trim().slice(0, 500),
+        tag: input.tag,
+        ...(user?.email ? { updatedByEmail: user.email.slice(0, 160) } : {}),
+        updatedAt: serverTimestamp(),
+      });
+      void appendActivityLog({
+        action: 'CRM_NOTE_SAVED',
+        targetType: 'CRM',
+        targetId: safeKey,
+        summary: `Cập nhật ghi chú CRM (${input.tag}) cho ${input.customerName}`,
+      });
+      showToast(`Đã lưu ghi chú khách hàng ${input.customerName}.`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, path);
+    }
+  };
+
+  const handleSyncServerDataToFirestore = useCallback(async (): Promise<{
+    paymentSynced: number;
+    shippingSynced: number;
+  }> => {
+    if (!user || !isAdmin) return { paymentSynced: 0, shippingSynced: 0 };
+    const token = await user.getIdToken();
+    let paymentSynced = 0;
+    let shippingSynced = 0;
+
+    try {
+      const payResp = await fetch('/api/payments/ledger', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (payResp.ok) {
+        const payData = (await payResp.json()) as {
+          transactions?: Array<{
+            orderCode: string;
+            sepayTransactionId?: string;
+            gateway: string;
+            referenceCode?: string;
+            paidAmount: number;
+            transactionDate?: string;
+            content?: string;
+            paidAtIso: string;
+            source: PaymentLedgerSource;
+          }>;
+        };
+        const txs = Array.isArray(payData.transactions) ? payData.transactions : [];
+        for (const tx of txs) {
+          await persistPaymentLedgerRecord(tx);
+          paymentSynced += 1;
+        }
+      }
+    } catch {
+      // Ignore transient network errors
+    }
+
+    try {
+      const shipResp = await fetch('/api/shipping/ghn/webhook-logs', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (shipResp.ok) {
+        const shipData = (await shipResp.json()) as {
+          events?: Array<{
+            id: string;
+            trackingCode: string;
+            clientOrderCode: string;
+            ghnStatus: string;
+            ghnStatusLabel: string;
+            mappedStatus?: OrderStatus | null;
+            description: string;
+            receivedAtIso: string;
+            source: ShippingEventSource;
+          }>;
+        };
+        const events = Array.isArray(shipData.events) ? shipData.events : [];
+        for (const ev of events) {
+          await persistShippingEventRecord(ev);
+          shippingSynced += 1;
+        }
+      }
+    } catch {
+      // Ignore transient network errors
+    }
+
+    void appendActivityLog({
+      action: 'GHN_SYNCED',
+      targetType: 'DATABASE',
+      targetId: 'server_sync',
+      summary: `Đồng bộ dữ liệu Server vào Firestore (${paymentSynced} giao dịch, ${shippingSynced} sự kiện GHN)`,
+    });
+    return { paymentSynced, shippingSynced };
+  }, [user, isAdmin, persistPaymentLedgerRecord, persistShippingEventRecord, appendActivityLog]);
+
+  const handleRecordDatabaseBackup = useCallback(async () => {
+    await appendActivityLog({
+      action: 'DB_BACKUP_EXPORTED',
+      targetType: 'DATABASE',
+      targetId: 'full_export',
+      summary: 'Quản trị viên đã tải xuống bản sao lưu toàn bộ Database (.json)',
+    });
+    showToast('Đã xuất file sao lưu toàn bộ Database thành công.');
+  }, [appendActivityLog, showToast]);
 
   const handleSubmitInquiry = async (input: {
     type: InquiryType;
@@ -2622,6 +3156,12 @@ export default function App() {
             vouchers={allVouchers}
             inquiries={inquiries}
             chats={adminChats}
+            paymentLedger={paymentLedger}
+            shippingEvents={shippingEvents}
+            activityLogs={activityLogs}
+            storeSettings={storeSettings}
+            customerNotes={customerNotes}
+            salesByKey={salesByKey}
             onSignIn={() => void handleSignIn()}
             onClearAuthError={() => setAuthError(null)}
             onBackToStore={() => setPageMode('store')}
@@ -2639,9 +3179,20 @@ export default function App() {
             onDeleteInquiry={handleDeleteInquiry}
             onMarkChatRead={handleMarkAdminChatRead}
             onSendAdminReply={handleSendAdminChatReply}
+            onSaveStoreSettings={handleSaveStoreSettings}
+            onSaveCustomerNote={handleSaveCustomerNote}
+            onSyncServerDataToFirestore={handleSyncServerDataToFirestore}
+            onRecordDatabaseBackup={handleRecordDatabaseBackup}
           />
         ) : (
           <>
+            {storeSettings.announcementEnabled && storeSettings.announcementText.trim() && (
+              <div className="border-b border-[#DCDCD6] bg-[#141413] text-white">
+                <div className="mx-auto max-w-[1320px] px-4 sm:px-8 py-2 text-center text-xs tracking-wide">
+                  {storeSettings.announcementText}
+                </div>
+              </div>
+            )}
             {/* SECTION 1: Editorial Storefront Hero */}
             <section className="mx-auto max-w-[1320px] px-4 sm:px-8 pt-8 pb-10 sm:pt-10 sm:pb-14">
               <div className="grid grid-cols-1 lg:grid-cols-12 border border-[#DCDCD6] bg-white items-stretch">

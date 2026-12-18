@@ -273,6 +273,107 @@
         "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
       },
       "required": ["index", "data", "userId"]
+    },
+    "PaymentLedger": {
+      "title": "PaymentLedger",
+      "description": "Permanent SePay & manual bank transfer payment ledger archived in Firestore.",
+      "type": "object",
+      "properties": {
+        "orderCode": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "sepayTransactionId": { "type": "string", "maxLength": 80 },
+        "gateway": { "type": "string", "maxLength": 80 },
+        "referenceCode": { "type": "string", "maxLength": 80 },
+        "paidAmount": { "type": "number" },
+        "transactionDate": { "type": "string", "maxLength": 48 },
+        "content": { "type": "string", "maxLength": 300 },
+        "paidAtIso": { "type": "string", "maxLength": 48 },
+        "source": { "type": "string", "enum": ["sepay_webhook", "sepay_api", "admin_reconciled"] },
+        "recordedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderCode", "gateway", "paidAmount", "paidAtIso", "source", "recordedByUid", "createdAt", "updatedAt"]
+    },
+    "ShippingEvent": {
+      "title": "ShippingEvent",
+      "description": "Permanent GHN webhook and shipment synchronization log entries.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trackingCode": { "type": "string", "maxLength": 64 },
+        "clientOrderCode": { "type": "string", "maxLength": 32 },
+        "ghnStatus": { "type": "string", "maxLength": 64 },
+        "ghnStatusLabel": { "type": "string", "maxLength": 120 },
+        "mappedStatus": { "type": "string", "enum": ["PENDING", "CONFIRMED", "PREPARING", "SHIPPING", "DELIVERED", "CANCELLED"] },
+        "description": { "type": "string", "maxLength": 300 },
+        "receivedAtIso": { "type": "string", "maxLength": 48 },
+        "source": { "type": "string", "enum": ["ghn_webhook", "ghn_api", "ghn_test_sim", "admin_manual"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "clientOrderCode", "ghnStatus", "ghnStatusLabel", "receivedAtIso", "source", "createdAt"]
+    },
+    "StoreSettings": {
+      "title": "StoreSettings",
+      "description": "Persistent storefront configuration, disabled default vouchers, and announcement banner.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deletedVoucherCodes": { "type": "array", "description": "Default voucher codes deactivated by Admin (max 50)." },
+        "announcementEnabled": { "type": "boolean" },
+        "announcementText": { "type": "string", "maxLength": 240 },
+        "updatedByEmail": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "deletedVoucherCodes", "announcementEnabled", "announcementText", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Immutable operational audit log for orders, payments, shipping, and catalog changes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "actorRole": { "type": "string", "enum": ["ADMIN", "CUSTOMER", "SYSTEM"] },
+        "action": {
+          "type": "string",
+          "enum": [
+            "ORDER_CREATED",
+            "ORDER_UPDATED",
+            "ORDER_EDITED_BY_CUSTOMER",
+            "ORDER_CANCELLED",
+            "PAYMENT_CONFIRMED",
+            "GHN_SYNCED",
+            "AFTER_SALES_RESOLVED",
+            "PRODUCT_SAVED",
+            "VOUCHER_SAVED",
+            "VOUCHER_DELETED",
+            "SETTINGS_UPDATED",
+            "DB_BACKUP_EXPORTED",
+            "CRM_NOTE_SAVED"
+          ]
+        },
+        "targetType": { "type": "string", "enum": ["ORDER", "PAYMENT", "SHIPPING", "PRODUCT", "VOUCHER", "SETTINGS", "CRM", "DATABASE"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorUid", "actorRole", "action", "targetType", "targetId", "summary", "createdAt"]
+    },
+    "CustomerNote": {
+      "title": "CustomerNote",
+      "description": "Admin CRM tags and persistent care notes per customer.",
+      "type": "object",
+      "properties": {
+        "customerKey": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "customerPhone": { "type": "string", "maxLength": 24 },
+        "note": { "type": "string", "maxLength": 500 },
+        "tag": { "type": "string", "enum": ["REGULAR", "VIP", "ARCHITECT", "PRIORITY"] },
+        "updatedByEmail": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerKey", "customerName", "note", "tag", "updatedAt"]
     }
   },
   "firestore": {
@@ -327,6 +428,26 @@
     "/chats/{chatId}/media/{mediaId}/chunks/{chunkId}": {
       "schema": { "$ref": "#/entities/ChatMediaChunk" },
       "description": "Bounded binary chunks for shared chat images and videos."
+    },
+    "/payment_ledger/{orderCode}": {
+      "schema": { "$ref": "#/entities/PaymentLedger" },
+      "description": "Durable SePay and reconciled payment transaction history."
+    },
+    "/shipping_events/{eventId}": {
+      "schema": { "$ref": "#/entities/ShippingEvent" },
+      "description": "Durable GHN webhook and shipment status synchronization log."
+    },
+    "/store_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/StoreSettings" },
+      "description": "Persistent storefront settings, deleted default vouchers, and studio banner."
+    },
+    "/activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Immutable audit log of orders, payments, shipping, and catalog actions."
+    },
+    "/customer_notes/{customerKey}": {
+      "schema": { "$ref": "#/entities/CustomerNote" },
+      "description": "Admin-only CRM notes and customer classification tags."
     }
   }
 }
