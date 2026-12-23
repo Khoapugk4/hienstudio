@@ -52,8 +52,8 @@ export function RegisterPage({ onToast }: RegisterPageProps) {
   };
 
   return (
-    <div className="mx-auto max-w-[1320px] px-4 sm:px-8 py-12 sm:py-18 flex items-center justify-center">
-      <div className="w-full max-w-md bg-white border border-[#DCDCD6] p-8 space-y-6">
+    <div className="mx-auto max-w-[1320px] px-4 sm:px-8 py-10 sm:py-16 flex items-center justify-center">
+      <div className="w-full max-w-md bg-white border border-[#DCDCD6] p-6 sm:p-8 space-y-6">
         <div className="space-y-1.5 border-b border-[#E5E5DF] pb-5">
           <p className="text-xs font-mono-tabular tracking-wider text-[#5A5A54] uppercase">
             HIÊN STUDIO · Khách hàng mới

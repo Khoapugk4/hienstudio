@@ -63,6 +63,11 @@ export function mapFirebaseAuthMessage(code: string): string {
       return 'Phương thức đăng nhập Email/Mật khẩu chưa được bật trong Firebase Authentication.';
     case 'auth/unauthorized-domain':
       return 'Tên miền hiện tại chưa được cấp phép trong Firebase Authentication (Authorized domains).';
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return 'Cửa sổ đăng nhập Google đã bị đóng. Vui lòng thử lại.';
+    case 'auth/network-request-failed':
+      return 'Lỗi kết nối mạng. Vui lòng kiểm tra Internet rồi thử lại.';
     default:
       return `Xác thực không thành công (${code}). Vui lòng thử lại.`;
   }

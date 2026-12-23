@@ -37,12 +37,23 @@ export function ItemDetailPage({
   );
 
   useEffect(() => {
+    setSelectedVariantId('');
+    setQty(1);
+    setFetchedDoc(null);
+  }, [id]);
+
+  useEffect(() => {
     if (!id) return;
     const existsInList = products.some((p) => p.id === id);
-    if (existsInList) return;
+    if (existsInList) {
+      setFetching(false);
+      return;
+    }
+    let cancelled = false;
     setFetching(true);
     void getDoc(doc(db, 'products', id))
       .then((snap) => {
+        if (cancelled) return;
         if (!snap.exists()) {
           setFetchedDoc(null);
           return;
@@ -74,7 +85,15 @@ export function ItemDetailPage({
           baseReviewCount: 0,
         });
       })
-      .finally(() => setFetching(false));
+      .catch(() => {
+        if (!cancelled) setFetchedDoc(null);
+      })
+      .finally(() => {
+        if (!cancelled) setFetching(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [id, products]);
 
   const activeVariant = useMemo(() => {

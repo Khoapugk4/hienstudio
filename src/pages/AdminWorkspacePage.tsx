@@ -28,10 +28,11 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { CATALOG_PRODUCTS } from '../data/catalog';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { db } from '../lib/firebase';
 import { formatDateTime, formatVnd } from '../lib/format';
 import {
   ACCOUNT_STATUS_LABELS,
+  ADMIN_EMAIL,
   ORDER_STATUS_COLOR,
   ORDER_STATUS_LABELS,
   ROLE_COLORS,
@@ -112,6 +113,12 @@ export function AdminWorkspacePage({
   const [isNewProduct, setIsNewProduct] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [savingProduct, setSavingProduct] = useState(false);
+  const [confirmTarget, setConfirmTarget] = useState<{
+    type: 'product' | 'order';
+    id: string;
+    label: string;
+  } | null>(null);
+  const [deletingTarget, setDeletingTarget] = useState(false);
 
   const [fName, setFName] = useState('');
   const [fSku, setFSku] = useState('');
@@ -154,15 +161,20 @@ export function AdminWorkspacePage({
         setUsersLoading(false);
       },
       (err) => {
+        console.error('AdminWorkspace users listener error:', err);
         setUsersLoading(false);
-        handleFirestoreError(err, OperationType.LIST, 'users');
+        onToast('Không thể tải danh sách tài khoản từ Firestore.');
       },
     );
     return unsub;
-  }, [isAdmin]);
+  }, [isAdmin, onToast]);
 
   const handleChangeUserRole = async (target: UserProfileData, nextRole: UserRole) => {
     if (target.role === nextRole) return;
+    if (target.uid === user?.uid || target.email.toLowerCase() === ADMIN_EMAIL) {
+      onToast('Không thể hạ quyền tài khoản Quản trị viên gốc hoặc tài khoản đang đăng nhập.');
+      return;
+    }
     setUpdatingUid(target.uid);
     try {
       await updateDoc(doc(db, 'users', target.uid), {
@@ -233,6 +245,28 @@ export function AdminWorkspacePage({
 
   const handleSubmitProduct = async (e: FormEvent) => {
     e.preventDefault();
+    const cleanName = fName.trim();
+    const cleanSku = fSku.trim();
+    const parsedPrice = Number(fPrice);
+    const cleanImage = fImage.trim();
+
+    if (cleanName.length < 2) {
+      onToast('Tên sản phẩm cần tối thiểu 2 ký tự.');
+      return;
+    }
+    if (cleanSku.length < 2) {
+      onToast('Mã SKU cần tối thiểu 2 ký tự.');
+      return;
+    }
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      onToast('Giá bán phải là số hợp lệ lớn hơn hoặc bằng 0.');
+      return;
+    }
+    if (cleanImage.length > 300) {
+      onToast('Đường dẫn hình ảnh tối đa 300 ký tự.');
+      return;
+    }
+
     setSavingProduct(true);
     try {
       const id = isNewProduct
@@ -252,12 +286,12 @@ export function AdminWorkspacePage({
           ];
       const payload: Product = {
         id,
-        sku: fSku.trim().slice(0, 32) || `HS-${id.slice(-4)}`,
-        name: fName.trim().slice(0, 120),
+        sku: cleanSku.slice(0, 32),
+        name: cleanName.slice(0, 120),
         subtitle: fSubtitle.trim().slice(0, 200),
         category: fCategory,
-        price: Math.max(0, Number(fPrice) || 0),
-        image: fImage.trim() || editingProduct?.image,
+        price: Math.round(parsedPrice),
+        image: cleanImage || editingProduct?.image,
         dimensions: fDimensions.trim() || 'Theo tiêu chuẩn xưởng',
         weight: editingProduct?.weight || '2.0 kg',
         leadTime: editingProduct?.leadTime || 'Giao trong 2–4 ngày',
@@ -413,7 +447,7 @@ export function AdminWorkspacePage({
             <span>Đơn hàng</span>
           </Link>
 
-          <div className="pt-3 lg:mt-3 lg:border-t border-[#E5E5DF]">
+          <div className="lg:pt-3 lg:mt-3 lg:border-t border-[#E5E5DF] shrink-0">
             <button
               type="button"
               onClick={onOpenLegacyAdminConsole}
@@ -441,8 +475,8 @@ export function AdminWorkspacePage({
                 onClick={() => void handleSeedCatalog()}
                 className="h-10 px-3.5 border border-[#DCDCD6] bg-white text-xs font-medium text-[#141413] hover:border-[#141413] disabled:opacity-50 inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${seeding ? 'animate-spin' : ''}`} />
-                <span>Đồng bộ {CATALOG_PRODUCTS.length} sản phẩm mẫu lên Firestore</span>
+                <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${seeding ? 'animate-spin' : ''}`} />
+                <span>Đồng bộ {CATALOG_PRODUCTS.length} mẫu</span>
               </button>
               <button
                 type="button"
@@ -459,34 +493,34 @@ export function AdminWorkspacePage({
         {/* DASHBOARD */}
         {activeTab === 'dashboard' && (
           <div className="space-y-6">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-white border border-[#DCDCD6] p-5 space-y-1">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              <div className="bg-white border border-[#DCDCD6] p-4 sm:p-5 space-y-1">
                 <p className="text-xs text-[#5A5A54]">Tổng tài khoản</p>
-                <p className="font-mono-tabular text-2xl font-semibold text-[#141413]">
+                <p className="font-mono-tabular text-xl sm:text-2xl font-semibold text-[#141413]">
                   {usersLoading ? '...' : usersList.length}
                 </p>
               </div>
-              <div className="bg-white border border-[#DCDCD6] p-5 space-y-1">
+              <div className="bg-white border border-[#DCDCD6] p-4 sm:p-5 space-y-1 min-w-0">
                 <p className="text-xs text-[#5A5A54]">Tổng doanh thu hợp lệ</p>
-                <p className="font-mono-tabular text-2xl font-semibold text-[#1B43D6]">
+                <p className="font-mono-tabular text-base sm:text-2xl font-semibold text-[#1B43D6] break-words">
                   {formatVnd(totalRevenue)}
                 </p>
               </div>
-              <div className="bg-white border border-[#DCDCD6] p-5 space-y-1">
+              <div className="bg-white border border-[#DCDCD6] p-4 sm:p-5 space-y-1">
                 <p className="text-xs text-[#5A5A54]">Tổng đơn hàng</p>
-                <p className="font-mono-tabular text-2xl font-semibold text-[#141413]">
+                <p className="font-mono-tabular text-xl sm:text-2xl font-semibold text-[#141413]">
                   {ordersLoading ? '...' : orders.length}
                 </p>
               </div>
-              <div className="bg-white border border-[#DCDCD6] p-5 space-y-1">
+              <div className="bg-white border border-[#DCDCD6] p-4 sm:p-5 space-y-1">
                 <p className="text-xs text-[#5A5A54]">Sản phẩm hiển thị</p>
-                <p className="font-mono-tabular text-2xl font-semibold text-[#16A34A]">
+                <p className="font-mono-tabular text-xl sm:text-2xl font-semibold text-[#16A34A]">
                   {products.filter((p) => p.isPublished !== false && p.active !== false).length}
                 </p>
               </div>
             </div>
 
-            <div className="bg-white border border-[#DCDCD6] p-6 space-y-4">
+            <div className="bg-white border border-[#DCDCD6] p-5 sm:p-6 space-y-4">
               <h2 className="text-sm font-semibold text-[#141413]">
                 Biểu đồ doanh thu thực tế theo ngày (Cloud Firestore)
               </h2>
@@ -495,24 +529,28 @@ export function AdminWorkspacePage({
                   Chưa có dữ liệu đơn hàng để vẽ biểu đồ tăng trưởng.
                 </p>
               ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-6 gap-4 items-end h-48 pt-6 border-t border-[#E5E5DF]">
-                  {revenueByDate.map(([day, val]) => {
-                    const pct = Math.max(8, Math.round((val / maxDayRev) * 100));
-                    return (
-                      <div key={day} className="flex flex-col items-center gap-2 h-full justify-end">
-                        <span className="font-mono-tabular text-[10px] text-[#5A5A54]">
-                          {formatVnd(val)}
-                        </span>
-                        <div
-                          className="w-full max-w-[48px] bg-[#1B43D6] transition-all"
-                          style={{ height: `${pct}%` }}
-                        />
-                        <span className="font-mono-tabular text-[10px] text-[#4A4A44]">
-                          {day.slice(5)}
-                        </span>
-                      </div>
-                    );
-                  })}
+                <div className="overflow-x-auto pt-4 border-t border-[#E5E5DF]">
+                  <div className="grid grid-cols-6 gap-3 sm:gap-4 min-w-[420px] items-end">
+                    {revenueByDate.map(([day, val]) => {
+                      const pct = Math.max(8, Math.round((val / maxDayRev) * 100));
+                      return (
+                        <div key={day} className="flex flex-col items-center gap-2">
+                          <span className="font-mono-tabular text-[10px] text-[#5A5A54] whitespace-nowrap">
+                            {formatVnd(val)}
+                          </span>
+                          <div className="w-full h-32 flex items-end justify-center">
+                            <div
+                              className="w-full max-w-[48px] bg-[#1B43D6] transition-all"
+                              style={{ height: `${pct}%` }}
+                            />
+                          </div>
+                          <span className="font-mono-tabular text-[10px] text-[#4A4A44]">
+                            {day.slice(5)}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </div>
@@ -577,8 +615,8 @@ export function AdminWorkspacePage({
             </div>
 
             <div className="bg-white border border-[#DCDCD6] overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-[#F4F4F1] text-[#5A5A54] border-b border-[#DCDCD6]">
+              <table className="w-full min-w-[660px] text-xs text-left">
+                <thead className="bg-[#F4F4F1] text-[#5A5A54] border-b border-[#DCDCD6] whitespace-nowrap">
                   <tr>
                     <th className="px-4 py-3 font-medium">Họ tên</th>
                     <th className="px-4 py-3 font-medium">Email</th>
@@ -601,43 +639,50 @@ export function AdminWorkspacePage({
                       </td>
                     </tr>
                   ) : (
-                    filteredUsers.map((u) => (
-                      <tr key={u.uid} className="hover:bg-[#F4F4F1]/50">
-                        <td className="px-4 py-3 font-medium text-[#141413]">{u.displayName}</td>
-                        <td className="px-4 py-3 font-mono-tabular text-[#4A4A44]">{u.email}</td>
-                        <td className="px-4 py-3">
-                          <select
-                            aria-label={`Vai trò của ${u.email}`}
-                            disabled={updatingUid === u.uid}
-                            value={u.role}
-                            onChange={(e) =>
-                              void handleChangeUserRole(u, e.target.value as UserRole)
-                            }
-                            className={`h-8 px-2 border border-[#DCDCD6] bg-white text-xs font-medium cursor-pointer ${ROLE_COLORS[u.role]}`}
-                          >
-                            <option value="customer">Khách hàng (customer)</option>
-                            <option value="user">Nhân viên (user)</option>
-                            <option value="admin">Quản trị viên (admin)</option>
-                          </select>
-                        </td>
-                        <td
-                          className={`px-4 py-3 font-semibold ${
-                            u.status === 'active' ? 'text-[#16A34A]' : 'text-[#DC2626]'
-                          }`}
-                        >
-                          {ACCOUNT_STATUS_LABELS[u.status]}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <button
-                            type="button"
-                            disabled={updatingUid === u.uid || u.uid === user?.uid}
-                            onClick={() => void handleToggleUserStatus(u)}
-                            className={`h-8 px-3 border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40 ${
-                              u.status === 'active'
-                                ? 'border-[#DC2626] text-[#DC2626] hover:bg-[#FEF2F2]'
-                                : 'border-[#16A34A] text-[#16A34A] hover:bg-[#F0FDF4]'
+                    filteredUsers.map((u) => {
+                      const isProtectedAdmin =
+                        u.uid === user?.uid || u.email.toLowerCase() === ADMIN_EMAIL;
+                      return (
+                        <tr key={u.uid} className="hover:bg-[#F4F4F1]/50">
+                          <td className="px-4 py-3 font-medium text-[#141413] whitespace-nowrap">
+                            {u.displayName}
+                          </td>
+                          <td className="px-4 py-3 font-mono-tabular text-[#4A4A44] whitespace-nowrap">
+                            {u.email}
+                          </td>
+                          <td className="px-4 py-3">
+                            <select
+                              aria-label={`Vai trò của ${u.email}`}
+                              disabled={updatingUid === u.uid || isProtectedAdmin}
+                              value={u.role}
+                              onChange={(e) =>
+                                void handleChangeUserRole(u, e.target.value as UserRole)
+                              }
+                              className={`h-8 px-2 border border-[#DCDCD6] bg-white text-xs font-medium cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${ROLE_COLORS[u.role]}`}
+                            >
+                              <option value="customer">Khách hàng (customer)</option>
+                              <option value="user">Nhân viên (user)</option>
+                              <option value="admin">Quản trị viên (admin)</option>
+                            </select>
+                          </td>
+                          <td
+                            className={`px-4 py-3 font-semibold whitespace-nowrap ${
+                              u.status === 'active' ? 'text-[#16A34A]' : 'text-[#DC2626]'
                             }`}
                           >
+                            {ACCOUNT_STATUS_LABELS[u.status]}
+                          </td>
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              disabled={updatingUid === u.uid || isProtectedAdmin}
+                              onClick={() => void handleToggleUserStatus(u)}
+                              className={`h-8 px-3 border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                                u.status === 'active'
+                                  ? 'border-[#DC2626] text-[#DC2626] hover:bg-[#FEF2F2]'
+                                  : 'border-[#16A34A] text-[#16A34A] hover:bg-[#F0FDF4]'
+                              }`}
+                            >
                             {u.status === 'active' ? (
                               <>
                                 <Lock className="w-3.5 h-3.5" />
@@ -652,7 +697,8 @@ export function AdminWorkspacePage({
                           </button>
                         </td>
                       </tr>
-                    ))
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -675,8 +721,8 @@ export function AdminWorkspacePage({
             </div>
 
             <div className="bg-white border border-[#DCDCD6] overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-[#F4F4F1] text-[#5A5A54] border-b border-[#DCDCD6]">
+              <table className="w-full min-w-[680px] text-xs text-left">
+                <thead className="bg-[#F4F4F1] text-[#5A5A54] border-b border-[#DCDCD6] whitespace-nowrap">
                   <tr>
                     <th className="px-4 py-3 font-medium">SKU</th>
                     <th className="px-4 py-3 font-medium">Tên sản phẩm</th>
@@ -687,55 +733,65 @@ export function AdminWorkspacePage({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E5E5DF]">
-                  {filteredItems.map((p) => {
-                    const pub = p.isPublished !== false && p.active !== false;
-                    return (
-                      <tr key={p.id} className="hover:bg-[#F4F4F1]/50">
-                        <td className="px-4 py-3 font-mono-tabular text-[#5A5A54]">{p.sku}</td>
-                        <td className="px-4 py-3 font-medium text-[#141413]">{p.name}</td>
-                        <td className="px-4 py-3 text-[#4A4A44]">{p.category}</td>
-                        <td className="px-4 py-3 font-mono-tabular text-right">
-                          {formatVnd(p.price)}
-                        </td>
-                        <td className="px-4 py-3">
-                          <button
-                            type="button"
-                            onClick={() => void onTogglePublishProduct(p)}
-                            className={`h-7 px-2.5 border text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer ${
-                              pub
-                                ? 'border-[#16A34A] text-[#16A34A]'
-                                : 'border-[#DCDCD6] text-[#5A5A54]'
-                            }`}
-                          >
-                            {pub ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
-                            <span>{pub ? 'Công khai' : 'Đang ẩn'}</span>
-                          </button>
-                        </td>
-                        <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={() => openEditForm(p)}
-                            className="h-8 px-2.5 border border-[#DCDCD6] bg-white hover:border-[#141413] inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                            <span>Sửa</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (window.confirm(`Xóa vĩnh viễn "${p.name}" khỏi Firestore?`)) {
-                                void onDeleteProduct(p.id);
+                  {filteredItems.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-8 text-center text-[#5A5A54]">
+                        Không có sản phẩm nào phù hợp.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredItems.map((p) => {
+                      const pub = p.isPublished !== false && p.active !== false;
+                      return (
+                        <tr key={p.id} className="hover:bg-[#F4F4F1]/50">
+                          <td className="px-4 py-3 font-mono-tabular text-[#5A5A54] whitespace-nowrap">{p.sku}</td>
+                          <td className="px-4 py-3 font-medium text-[#141413]">{p.name}</td>
+                          <td className="px-4 py-3 text-[#4A4A44] whitespace-nowrap">{p.category}</td>
+                          <td className="px-4 py-3 font-mono-tabular text-right whitespace-nowrap">
+                            {formatVnd(p.price)}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => void onTogglePublishProduct(p)}
+                              className={`h-7 px-2.5 border text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer ${
+                                pub
+                                  ? 'border-[#16A34A] text-[#16A34A]'
+                                  : 'border-[#DCDCD6] text-[#5A5A54]'
+                              }`}
+                            >
+                              {pub ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                              <span>{pub ? 'Công khai' : 'Đang ẩn'}</span>
+                            </button>
+                          </td>
+                          <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => openEditForm(p)}
+                              className="h-8 px-2.5 border border-[#DCDCD6] bg-white hover:border-[#141413] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>Sửa</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setConfirmTarget({
+                                  type: 'product',
+                                  id: p.id,
+                                  label: `sản phẩm "${p.name}"`,
+                                })
                               }
-                            }}
-                            className="h-8 px-2.5 border border-[#DC2626] text-[#DC2626] hover:bg-[#FEF2F2] inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>Xóa</span>
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                              className="h-8 px-2.5 border border-[#DC2626] text-[#DC2626] hover:bg-[#FEF2F2] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Xóa</span>
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
             </div>
@@ -747,7 +803,7 @@ export function AdminWorkspacePage({
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-3">
-                <div className="relative w-64">
+                <div className="relative w-full sm:w-64">
                   <Search className="w-4 h-4 text-[#6B6B64] absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="search"
@@ -781,8 +837,8 @@ export function AdminWorkspacePage({
             </div>
 
             <div className="bg-white border border-[#DCDCD6] overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-[#F4F4F1] text-[#5A5A54] border-b border-[#DCDCD6]">
+              <table className="w-full min-w-[700px] text-xs text-left">
+                <thead className="bg-[#F4F4F1] text-[#5A5A54] border-b border-[#DCDCD6] whitespace-nowrap">
                   <tr>
                     <th className="px-4 py-3 font-medium">Mã đơn</th>
                     <th className="px-4 py-3 font-medium">Khách hàng</th>
@@ -840,11 +896,13 @@ export function AdminWorkspacePage({
                           </select>
                           <button
                             type="button"
-                            onClick={() => {
-                              if (window.confirm(`Xóa đơn hàng #${o.orderCode} khỏi Firestore?`)) {
-                                void onDeleteOrder(o.id);
-                              }
-                            }}
+                            onClick={() =>
+                              setConfirmTarget({
+                                type: 'order',
+                                id: o.id,
+                                label: `đơn hàng #${o.orderCode}`,
+                              })
+                            }
                             className="h-8 px-2.5 border border-[#DC2626] text-[#DC2626] hover:bg-[#FEF2F2] inline-flex items-center cursor-pointer"
                             title="Xóa đơn hàng lỗi"
                           >
@@ -987,6 +1045,59 @@ export function AdminWorkspacePage({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* In-app Delete Confirmation Modal (works cleanly inside sandboxed iframes) */}
+      {confirmTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-sm bg-white border border-[#DCDCD6] p-6 space-y-5">
+            <div className="space-y-1.5">
+              <h2 className="font-display text-2xl font-semibold text-[#141413]">
+                Xác nhận xóa
+              </h2>
+              <p className="text-xs text-[#4A4A44] leading-relaxed">
+                Bạn có chắc muốn xóa vĩnh viễn <strong>{confirmTarget.label}</strong> khỏi Cloud
+                Firestore? Thao tác này không thể hoàn tác.
+              </p>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingTarget}
+                onClick={() => setConfirmTarget(null)}
+                className="h-10 px-4 border border-[#DCDCD6] text-xs font-medium cursor-pointer disabled:opacity-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={deletingTarget}
+                onClick={() => {
+                  setDeletingTarget(true);
+                  const action =
+                    confirmTarget.type === 'product'
+                      ? onDeleteProduct(confirmTarget.id)
+                      : onDeleteOrder(confirmTarget.id);
+                  void action
+                    .catch((err) => {
+                      onToast(err instanceof Error ? err.message : 'Không thể xóa dữ liệu.');
+                    })
+                    .finally(() => {
+                      setDeletingTarget(false);
+                      setConfirmTarget(null);
+                    });
+                }}
+                className="h-10 px-5 bg-[#DC2626] text-white text-xs font-medium hover:bg-[#991B1B] cursor-pointer disabled:opacity-50"
+              >
+                {deletingTarget ? 'Đang xóa...' : 'Xác nhận xóa'}
+              </button>
+            </div>
           </div>
         </div>
       )}

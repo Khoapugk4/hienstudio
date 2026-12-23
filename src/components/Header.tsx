@@ -1,5 +1,5 @@
 import { Menu, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import type { UserRole } from '../types/store';
 
@@ -28,6 +28,10 @@ export function Header({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [location.pathname]);
 
   const navItems: NavItem[] = !isSignedIn
     ? [
@@ -64,12 +68,12 @@ export function Header({
 
   return (
     <header className="sticky top-0 z-40 bg-[#F4F4F1]/95 backdrop-blur-sm border-b border-[#DCDCD6]">
-      <div className="mx-auto max-w-[1320px] px-4 sm:px-8 h-14 sm:h-16 flex items-center justify-between gap-6">
+      <div className="mx-auto max-w-[1320px] px-4 sm:px-8 h-14 sm:h-16 flex items-center justify-between gap-4 sm:gap-6">
         {/* Zone 1: Brand Wordmark */}
         <Link
           to="/"
           onClick={() => setMobileMenuOpen(false)}
-          className="font-display text-2xl font-semibold tracking-tight text-[#141413] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1B43D6]"
+          className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-[#141413] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1B43D6]"
         >
           HIÊN STUDIO
         </Link>
@@ -77,7 +81,7 @@ export function Header({
         {/* Zone 2: Dynamic Role-Aware Single-Line Nav Links */}
         <nav
           aria-label="Điều hướng chính"
-          className="hidden md:flex items-center gap-6 text-sm font-medium text-[#4A4A44]"
+          className="hidden lg:flex items-center gap-5 xl:gap-6 text-sm font-medium text-[#4A4A44]"
         >
           {navItems.map((item) => (
             <Link
@@ -104,20 +108,20 @@ export function Header({
           )}
         </nav>
 
-        {/* Zone 3: Primary Action + Mobile Menu Trigger */}
-        <div className="flex items-center gap-3 shrink-0">
+        {/* Zone 3: Primary Action + Mobile/Tablet Menu Trigger */}
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           {showCartButton ? (
             <button
               type="button"
               onClick={onOpenCart}
-              className="min-h-[40px] px-4 py-2 bg-[#141413] text-white text-xs sm:text-sm font-medium hover:bg-[#1B43D6] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B43D6]"
+              className="min-h-[40px] px-3 sm:px-4 py-2 bg-[#141413] text-white text-xs sm:text-sm font-medium hover:bg-[#1B43D6] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B43D6]"
             >
               Giỏ hàng ({cartCount})
             </button>
           ) : (
             <Link
               to="/explore"
-              className="min-h-[40px] px-4 py-2 border border-[#DCDCD6] bg-white text-[#141413] text-xs sm:text-sm font-medium hover:border-[#141413] transition-colors whitespace-nowrap shrink-0 inline-flex items-center"
+              className="hidden sm:inline-flex min-h-[40px] px-4 py-2 border border-[#DCDCD6] bg-white text-[#141413] text-xs sm:text-sm font-medium hover:border-[#141413] transition-colors whitespace-nowrap shrink-0 items-center"
             >
               Xem cửa hàng
             </Link>
@@ -125,17 +129,18 @@ export function Header({
           <button
             type="button"
             aria-label={mobileMenuOpen ? 'Đóng menu' : 'Mở menu'}
+            aria-expanded={mobileMenuOpen}
             onClick={() => setMobileMenuOpen((prev) => !prev)}
-            className="md:hidden min-h-[40px] min-w-[40px] flex items-center justify-center border border-[#DCDCD6] text-[#141413] cursor-pointer"
+            className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center border border-[#DCDCD6] text-[#141413] cursor-pointer"
           >
             {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
           </button>
         </div>
       </div>
 
-      {/* Mobile Drawer */}
+      {/* Mobile & Tablet Drawer */}
       {mobileMenuOpen && (
-        <div className="md:hidden border-t border-[#DCDCD6] bg-[#F4F4F1] px-4 py-4 flex flex-col gap-2 text-sm font-medium">
+        <div className="lg:hidden border-t border-[#DCDCD6] bg-[#F4F4F1] px-4 py-4 flex flex-col gap-2 text-sm font-medium">
           {navItems.map((item) => (
             <Link
               key={item.to}

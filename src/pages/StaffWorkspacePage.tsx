@@ -97,6 +97,28 @@ export function StaffWorkspacePage({
 
   const handleSubmitProduct = async (e: FormEvent) => {
     e.preventDefault();
+    const cleanName = fName.trim();
+    const cleanSku = fSku.trim();
+    const parsedPrice = Number(fPrice);
+    const cleanImage = fImage.trim();
+
+    if (cleanName.length < 2) {
+      onToast('Tên sản phẩm cần tối thiểu 2 ký tự.');
+      return;
+    }
+    if (cleanSku.length < 2) {
+      onToast('Mã SKU cần tối thiểu 2 ký tự.');
+      return;
+    }
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      onToast('Giá bán phải là số hợp lệ lớn hơn hoặc bằng 0.');
+      return;
+    }
+    if (cleanImage.length > 300) {
+      onToast('Đường dẫn hình ảnh tối đa 300 ký tự.');
+      return;
+    }
+
     setSavingProduct(true);
     try {
       const id = isNewProduct
@@ -116,12 +138,12 @@ export function StaffWorkspacePage({
           ];
       const payload: Product = {
         id,
-        sku: fSku.trim().slice(0, 32) || `HS-${id.slice(-4)}`,
-        name: fName.trim().slice(0, 120),
+        sku: cleanSku.slice(0, 32),
+        name: cleanName.slice(0, 120),
         subtitle: fSubtitle.trim().slice(0, 200),
         category: fCategory,
-        price: Math.max(0, Number(fPrice) || 0),
-        image: fImage.trim() || editingProduct?.image,
+        price: Math.round(parsedPrice),
+        image: cleanImage || editingProduct?.image,
         dimensions: fDimensions.trim() || 'Theo tiêu chuẩn xưởng',
         weight: editingProduct?.weight || '2.0 kg',
         leadTime: editingProduct?.leadTime || 'Giao trong 2–4 ngày',
@@ -266,28 +288,28 @@ export function StaffWorkspacePage({
         {/* DASHBOARD TAB */}
         {activeTab === 'dashboard' && (
           <div className="space-y-6">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-white border border-[#DCDCD6] p-5 space-y-1">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              <div className="bg-white border border-[#DCDCD6] p-4 sm:p-5 space-y-1">
                 <p className="text-xs text-[#5A5A54]">Chờ tiếp nhận</p>
-                <p className="font-mono-tabular text-2xl font-semibold text-[#D97706]">
+                <p className="font-mono-tabular text-xl sm:text-2xl font-semibold text-[#D97706]">
                   {pendingOrders.length}
                 </p>
               </div>
-              <div className="bg-white border border-[#DCDCD6] p-5 space-y-1">
+              <div className="bg-white border border-[#DCDCD6] p-4 sm:p-5 space-y-1">
                 <p className="text-xs text-[#5A5A54]">Đang xử lý</p>
-                <p className="font-mono-tabular text-2xl font-semibold text-[#1B43D6]">
+                <p className="font-mono-tabular text-xl sm:text-2xl font-semibold text-[#1B43D6]">
                   {processingOrders.length}
                 </p>
               </div>
-              <div className="bg-white border border-[#DCDCD6] p-5 space-y-1">
+              <div className="bg-white border border-[#DCDCD6] p-4 sm:p-5 space-y-1">
                 <p className="text-xs text-[#5A5A54]">Đang giao</p>
-                <p className="font-mono-tabular text-2xl font-semibold text-[#141413]">
+                <p className="font-mono-tabular text-xl sm:text-2xl font-semibold text-[#141413]">
                   {shippingOrders.length}
                 </p>
               </div>
-              <div className="bg-white border border-[#DCDCD6] p-5 space-y-1">
+              <div className="bg-white border border-[#DCDCD6] p-4 sm:p-5 space-y-1">
                 <p className="text-xs text-[#5A5A54]">Hoàn thành</p>
-                <p className="font-mono-tabular text-2xl font-semibold text-[#16A34A]">
+                <p className="font-mono-tabular text-xl sm:text-2xl font-semibold text-[#16A34A]">
                   {completedOrders.length}
                 </p>
               </div>
@@ -310,8 +332,8 @@ export function StaffWorkspacePage({
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-left">
-                    <thead className="bg-[#F4F4F1] text-[#5A5A54] border-b border-[#DCDCD6]">
+                  <table className="w-full min-w-[600px] text-xs text-left">
+                    <thead className="bg-[#F4F4F1] text-[#5A5A54] border-b border-[#DCDCD6] whitespace-nowrap">
                       <tr>
                         <th className="px-4 py-3 font-medium">Mã đơn</th>
                         <th className="px-4 py-3 font-medium">Khách hàng</th>
@@ -373,8 +395,8 @@ export function StaffWorkspacePage({
             </div>
 
             <div className="bg-white border border-[#DCDCD6] overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-[#F4F4F1] text-[#5A5A54] border-b border-[#DCDCD6]">
+              <table className="w-full min-w-[560px] text-xs text-left">
+                <thead className="bg-[#F4F4F1] text-[#5A5A54] border-b border-[#DCDCD6] whitespace-nowrap">
                   <tr>
                     <th className="px-4 py-3 font-medium">SKU</th>
                     <th className="px-4 py-3 font-medium">Tên sản phẩm</th>
@@ -384,26 +406,34 @@ export function StaffWorkspacePage({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E5E5DF]">
-                  {filteredItems.map((p) => (
-                    <tr key={p.id} className="hover:bg-[#F4F4F1]/50">
-                      <td className="px-4 py-3 font-mono-tabular text-[#5A5A54]">{p.sku}</td>
-                      <td className="px-4 py-3 font-medium text-[#141413]">{p.name}</td>
-                      <td className="px-4 py-3 text-[#4A4A44]">{p.category}</td>
-                      <td className="px-4 py-3 font-mono-tabular text-right">
-                        {formatVnd(p.price)}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => openEditForm(p)}
-                          className="h-8 px-3 border border-[#DCDCD6] bg-white hover:border-[#141413] inline-flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                          <span>Sửa</span>
-                        </button>
+                  {filteredItems.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-8 text-center text-[#5A5A54]">
+                        Không có sản phẩm nào phù hợp.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    filteredItems.map((p) => (
+                      <tr key={p.id} className="hover:bg-[#F4F4F1]/50">
+                        <td className="px-4 py-3 font-mono-tabular text-[#5A5A54] whitespace-nowrap">{p.sku}</td>
+                        <td className="px-4 py-3 font-medium text-[#141413]">{p.name}</td>
+                        <td className="px-4 py-3 text-[#4A4A44] whitespace-nowrap">{p.category}</td>
+                        <td className="px-4 py-3 font-mono-tabular text-right whitespace-nowrap">
+                          {formatVnd(p.price)}
+                        </td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => openEditForm(p)}
+                            className="h-8 px-3 border border-[#DCDCD6] bg-white hover:border-[#141413] inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>Sửa</span>
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -440,8 +470,8 @@ export function StaffWorkspacePage({
             </div>
 
             <div className="bg-white border border-[#DCDCD6] overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-[#F4F4F1] text-[#5A5A54] border-b border-[#DCDCD6]">
+              <table className="w-full min-w-[680px] text-xs text-left">
+                <thead className="bg-[#F4F4F1] text-[#5A5A54] border-b border-[#DCDCD6] whitespace-nowrap">
                   <tr>
                     <th className="px-4 py-3 font-medium">Mã đơn</th>
                     <th className="px-4 py-3 font-medium">Khách hàng</th>

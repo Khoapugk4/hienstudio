@@ -1,5 +1,5 @@
 import { ArrowLeft, CheckCircle2, ShoppingBag } from 'lucide-react';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { formatVnd } from '../lib/format';
@@ -61,6 +61,16 @@ export function CheckoutPage({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [placedOrder, setPlacedOrder] = useState<OrderRecord | null>(null);
+
+  useEffect(() => {
+    if (!profile) return;
+    setCustomerName((prev) => prev || profile.fullName || profile.displayName || user?.displayName || '');
+    setCustomerPhone((prev) => prev || profile.phone || '');
+    setShippingAddress((prev) => prev || profile.defaultAddress || '');
+    if (profile.defaultCity) {
+      setCity((prev) => (prev === 'TP. Hồ Chí Minh' ? profile.defaultCity : prev || profile.defaultCity));
+    }
+  }, [profile, user?.displayName]);
 
   const lineItems = useMemo<OrderLineItem[]>(() => {
     const mapped: Array<OrderLineItem | null> = items.map((entry) => {
@@ -249,8 +259,8 @@ export function CheckoutPage({
         </div>
       )}
 
-      <form onSubmit={(e) => void handleSubmit(e)} className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        <div className="lg:col-span-7 bg-white border border-[#DCDCD6] p-6 sm:p-8 space-y-5">
+      <form onSubmit={(e) => void handleSubmit(e)} className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
+        <div className="lg:col-span-7 bg-white border border-[#DCDCD6] p-5 sm:p-8 space-y-5">
           <h2 className="text-sm font-semibold text-[#141413]">Thông tin giao hàng</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
@@ -358,7 +368,7 @@ export function CheckoutPage({
           </label>
         </div>
 
-        <div className="lg:col-span-5 bg-white border border-[#DCDCD6] p-6 sm:p-8 space-y-5 h-fit">
+        <div className="lg:col-span-5 bg-white border border-[#DCDCD6] p-5 sm:p-8 space-y-5 h-fit">
           <h2 className="text-sm font-semibold text-[#141413]">
             Tóm tắt đơn hàng ({lineItems.reduce((s, i) => s + i.quantity, 0)} sản phẩm)
           </h2>

@@ -29,9 +29,13 @@ export function ProfilePage({ onToast }: ProfilePageProps) {
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
     if (!user) return;
+    const cleanName = fullName.trim().slice(0, 80);
+    if (cleanName.length < 2) {
+      onToast('Họ và tên cần tối thiểu 2 ký tự.');
+      return;
+    }
     setSaving(true);
     try {
-      const cleanName = fullName.trim().slice(0, 80);
       await updateDoc(doc(db, 'users', user.uid), {
         displayName: cleanName,
         fullName: cleanName,

@@ -124,7 +124,7 @@ export function ExplorePage({
           value={material}
           onChange={(e) => setMaterial(e.target.value)}
           aria-label="Lọc theo chất liệu"
-          className="h-10 px-3 bg-white border border-[#DCDCD6] text-xs font-medium text-[#141413] cursor-pointer"
+          className="w-full sm:w-auto h-10 px-3 bg-white border border-[#DCDCD6] text-xs font-medium text-[#141413] cursor-pointer"
         >
           {MATERIAL_FILTERS.map((mat) => (
             <option key={mat} value={mat}>

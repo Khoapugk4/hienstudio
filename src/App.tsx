@@ -3255,7 +3255,7 @@ export default function App() {
     pageMode !== 'admin';
 
   return (
-    <div id="top" className="min-h-screen flex flex-col bg-[#F4F4F1] text-[#141413]">
+    <div id="top" className="min-h-screen flex flex-col bg-[#F4F4F1] text-[#141413] overflow-x-clip">
       {/* Dynamic Role-Aware Top Navigation Bar */}
       <Header
         cartCount={cartCount}

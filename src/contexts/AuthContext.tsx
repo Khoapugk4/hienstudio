@@ -22,10 +22,11 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
-import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../lib/firebase';
+import { auth, db, googleProvider } from '../lib/firebase';
 import { ADMIN_EMAIL, mapFirebaseAuthMessage } from '../lib/rbac';
 import type { AccountStatus, UserProfileData, UserRole } from '../types/store';
 
@@ -72,6 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<UserProfileData | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [profileLoadedUid, setProfileLoadedUid] = useState<string | null>(null);
+  const registeringUidRef = useRef<string | null>(null);
 
   useEffect(() => {
     void getRedirectResult(auth).catch(() => undefined);
@@ -96,6 +98,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       userRef,
       (snap) => {
         if (!snap.exists()) {
+          // Wait for register() to write fullName & phone before auto-creating fallback doc
+          if (registeringUidRef.current === uid) {
+            return;
+          }
           const fallbackName = (
             user.displayName ||
             user.email?.split('@')[0] ||
@@ -165,7 +171,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       (err) => {
         console.error('AuthContext users listener error:', err);
         setProfileLoadedUid(uid);
-        handleFirestoreError(err, OperationType.GET, `users/${uid}`);
       },
     );
     return unsub;
@@ -222,6 +227,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           input.email.trim(),
           input.password,
         );
+        registeringUidRef.current = cred.user.uid;
         const cleanName = input.fullName.trim().slice(0, 80);
         const cleanPhone = (input.phone || '').trim().slice(0, 24);
         await updateProfile(cred.user, { displayName: cleanName }).catch(() => undefined);
@@ -242,6 +248,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch (err: unknown) {
         const fbErr = err as { code?: string };
         throw new Error(mapFirebaseAuthMessage(fbErr?.code || 'auth/unknown'));
+      } finally {
+        registeringUidRef.current = null;
       }
     },
     [],

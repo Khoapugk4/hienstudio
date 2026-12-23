@@ -7,8 +7,8 @@ export function ForbiddenPage() {
   const { user, role } = useAuth();
 
   return (
-    <div className="mx-auto max-w-[1320px] px-4 sm:px-8 py-16 sm:py-24 flex items-center justify-center">
-      <div className="w-full max-w-lg bg-white border border-[#DCDCD6] p-10 text-center space-y-6">
+    <div className="mx-auto max-w-[1320px] px-4 sm:px-8 py-12 sm:py-24 flex items-center justify-center">
+      <div className="w-full max-w-lg bg-white border border-[#DCDCD6] p-6 sm:p-10 text-center space-y-6">
         <div className="w-14 h-14 mx-auto flex items-center justify-center border border-[#DC2626] text-[#DC2626]">
           <ShieldX className="w-6 h-6" />
         </div>
