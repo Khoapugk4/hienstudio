@@ -23,33 +23,70 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
-    }
-
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    // Anti-spoofing: email-based bootstrapped admin strictly requires email_verified == true
+    function isBootstrappedAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'traigautchin1983@gmail.com';
+    }
+
+    function hasUserDoc() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    // Allows newly registered Email/Password customers immediate access while blocking locked accounts
+    function isActiveAccount() {
+      return isBootstrappedAdmin()
+        || (
+          isSignedIn()
+          && (!hasUserDoc() || !('status' in userDoc()) || userDoc().status != 'locked')
+        );
+    }
+
+    function getUserRole() {
+      return isBootstrappedAdmin()
+        ? 'admin'
+        : (hasUserDoc() && ('role' in userDoc()) ? userDoc().role : 'customer');
+    }
+
     function isAdmin() {
-      return isVerified() && request.auth.token.email == 'traigautchin1983@gmail.com';
+      return isBootstrappedAdmin() || (isActiveAccount() && getUserRole() == 'admin');
+    }
+
+    function isStaff() {
+      return isActiveAccount() && getUserRole() == 'user';
+    }
+
+    function isStaffOrAdmin() {
+      return isAdmin() || isStaff();
     }
 
     // Validation Blueprints
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['uid', 'displayName', 'wishlist', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
-          'uid', 'displayName', 'email', 'phone',
-          'defaultAddress', 'defaultCity', 'wishlist',
+          'uid', 'displayName', 'fullName', 'email', 'phone',
+          'defaultAddress', 'defaultCity', 'role', 'status', 'wishlist',
           'createdAt', 'updatedAt'
         ])
         && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
         && data.uid == userId
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && (!('fullName' in data) || (data.fullName is string && data.fullName.size() <= 80))
         && (!('email' in data) || (data.email is string && data.email.size() <= 160))
         && (!('phone' in data) || (data.phone is string && data.phone.size() <= 24))
         && (!('defaultAddress' in data) || (data.defaultAddress is string && data.defaultAddress.size() <= 240))
         && (!('defaultCity' in data) || (data.defaultCity is string && data.defaultCity.size() <= 80))
+        && (!('role' in data) || data.role in ['admin', 'user', 'customer'])
+        && (!('status' in data) || data.status in ['active', 'locked'])
         && data.wishlist is list && data.wishlist.size() <= 50
         && (data.wishlist.size() == 0 || (data.wishlist[0] is string && data.wishlist[0].size() <= 64))
         && data.createdAt is timestamp
@@ -78,17 +115,18 @@ service cloud.firestore {
           'status', 'items', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'userId', 'orderCode', 'customerName', 'customerPhone',
+          'userId', 'customerId', 'orderCode', 'customerName', 'customerPhone',
           'shippingAddress', 'city',
           'shippingProvinceId', 'shippingDistrictId', 'shippingWardCode',
           'shippingDistrictName', 'shippingWardName',
           'note', 'paymentMethod', 'paymentStatus',
           'paidAmount', 'paidAtIso', 'paymentGateway', 'paymentReferenceCode',
           'voucherCode', 'subtotal', 'discountAmount', 'shippingFee',
-          'totalAmount', 'status', 'trackingCode', 'carrier', 'expectedDeliveryIso',
+          'totalAmount', 'status', 'updatedBy', 'trackingCode', 'carrier', 'expectedDeliveryIso',
           'adminNote', 'vatInfo', 'afterSalesRequest', 'items', 'createdAt', 'updatedAt'
         ])
         && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
+        && (!('customerId' in data) || (data.customerId is string && data.customerId.size() >= 1 && data.customerId.size() <= 128))
         && data.orderCode is string && data.orderCode.size() >= 4 && data.orderCode.size() <= 32
         && data.orderCode.matches('^[A-Z0-9\\-]+$')
         && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 100
@@ -114,6 +152,7 @@ service cloud.firestore {
         && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 2000000000
         && data.totalAmount == data.subtotal - data.discountAmount + data.shippingFee
         && data.status in ['PENDING', 'CONFIRMED', 'PREPARING', 'SHIPPING', 'DELIVERED', 'CANCELLED']
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128))
         && (!('trackingCode' in data) || (data.trackingCode is string && data.trackingCode.size() <= 64))
         && (!('carrier' in data) || (data.carrier is string && data.carrier.size() <= 64))
         && (!('expectedDeliveryIso' in data) || (data.expectedDeliveryIso is string && data.expectedDeliveryIso.size() <= 48))
@@ -209,7 +248,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'sku', 'name', 'subtitle', 'category', 'price',
           'compareAtPrice', 'image', 'dimensions', 'leadTime', 'description',
-          'editionNote', 'active', 'variants', 'specs', 'updatedAt'
+          'editionNote', 'active', 'isPublished', 'createdBy', 'createdAt',
+          'variants', 'specs', 'updatedAt'
         ])
         && data.id is string && data.id == productId
         && data.sku is string && data.sku.size() >= 2 && data.sku.size() <= 32
@@ -224,6 +264,9 @@ service cloud.firestore {
         && (!('description' in data) || (data.description is string && data.description.size() <= 1000))
         && (!('editionNote' in data) || (data.editionNote is string && data.editionNote.size() <= 40))
         && data.active is bool
+        && (!('isPublished' in data) || data.isPublished is bool)
+        && (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 128))
+        && (!('createdAt' in data) || data.createdAt is timestamp)
         && data.variants is list && data.variants.size() >= 1 && data.variants.size() <= 10
         && data.variants[0] is map
         && (!('specs' in data) || (data.specs is list && data.specs.size() <= 12))
@@ -469,7 +512,7 @@ service cloud.firestore {
         && data.id is string && data.id == logId && isValidId(data.id)
         && data.actorUid is string && isValidId(data.actorUid)
         && (!('actorEmail' in data) || (data.actorEmail is string && data.actorEmail.size() <= 160))
-        && data.actorRole in ['ADMIN', 'CUSTOMER', 'SYSTEM']
+        && data.actorRole in ['ADMIN', 'STAFF', 'CUSTOMER', 'SYSTEM']
         && data.action in [
           'ORDER_CREATED', 'ORDER_UPDATED', 'ORDER_EDITED_BY_CUSTOMER',
           'ORDER_CANCELLED', 'PAYMENT_CONFIRMED', 'GHN_SYNCED',
@@ -501,17 +544,22 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    // 1. Private User Profile & Wishlist (Strict PII Isolation)
+    // 1. User Accounts, Roles & Private Profiles (Strict RBAC + PII Isolation)
     match /users/{userId} {
-      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow get: if isValidId(userId) && isSignedIn() && (isOwner(userId) || isAdmin());
       allow list: if isAdmin();
-      allow create: if isVerified()
+      // Self-registration strictly forces role: 'customer' and status: 'active' (except verified bootstrapped admin)
+      allow create: if isSignedIn()
         && isValidId(userId)
         && isOwner(userId)
         && isValidUserProfile(incoming(), userId)
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
-      allow update: if isVerified()
+        && incoming().updatedAt == request.time
+        && (
+          (isBootstrappedAdmin() && incoming().role in ['admin', 'customer'] && incoming().status == 'active')
+          || (incoming().role == 'customer' && incoming().status == 'active')
+        );
+      allow update: if isSignedIn()
         && isValidId(userId)
         && isValidUserProfile(incoming(), userId)
         && incoming().uid == existing().uid
@@ -521,24 +569,28 @@ service cloud.firestore {
           isAdmin()
           || (
             isOwner(userId)
+            && isActiveAccount()
+            && ((!('role' in incoming()) && !('role' in existing())) || incoming().role == existing().role)
+            && ((!('status' in incoming()) && !('status' in existing())) || incoming().status == existing().status)
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'displayName', 'email', 'phone', 'defaultAddress', 'defaultCity', 'wishlist', 'updatedAt'
+              'displayName', 'fullName', 'email', 'phone',
+              'defaultAddress', 'defaultCity', 'wishlist', 'updatedAt'
             ])
           )
         );
-      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow delete: if isValidId(userId) && isAdmin();
 
       // 2. Persistent Cart Subcollection
       match /cart/{itemId} {
         allow get: if isValidId(userId) && isValidId(itemId) && isOwner(userId);
         allow list: if isValidId(userId) && isOwner(userId);
-        allow create: if isVerified()
+        allow create: if isActiveAccount()
           && isValidId(userId)
           && isValidId(itemId)
           && isOwner(userId)
           && isValidCartItem(incoming(), userId)
           && incoming().updatedAt == request.time;
-        allow update: if isVerified()
+        allow update: if isActiveAccount()
           && isValidId(userId)
           && isValidId(itemId)
           && isOwner(userId)
@@ -552,16 +604,18 @@ service cloud.firestore {
       }
     }
 
-    // 3. Customer Orders
+    // 3. Customer Orders (RBAC: Customer own, Staff read/process status, Admin full CRUD)
     match /orders/{orderId} {
-      allow get: if isValidId(orderId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
-      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
-      allow create: if isVerified()
+      allow get: if isValidId(orderId) && isSignedIn() && (existing().userId == request.auth.uid || isStaffOrAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isStaffOrAdmin());
+      allow create: if isActiveAccount()
         && isValidId(orderId)
         && isValidOrder(incoming())
         && incoming().userId == request.auth.uid
+        && (!('customerId' in incoming()) || incoming().customerId == request.auth.uid)
         && incoming().status == 'PENDING'
         && (!('paymentStatus' in incoming()) || incoming().paymentStatus in ['UNPAID', 'COD_PENDING'])
+        && !('updatedBy' in incoming())
         && !('paidAmount' in incoming())
         && !('paidAtIso' in incoming())
         && !('paymentGateway' in incoming())
@@ -573,7 +627,7 @@ service cloud.firestore {
         && !('afterSalesRequest' in incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerified()
+      allow update: if isActiveAccount()
         && isValidId(orderId)
         && isValidOrder(incoming())
         && incoming().userId == existing().userId
@@ -582,6 +636,15 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           isAdmin()
+          || (
+            // Staff processes order status and records updatedBy UID
+            isStaff()
+            && (!('updatedBy' in incoming()) || incoming().updatedBy == request.auth.uid)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'updatedBy', 'carrier', 'trackingCode',
+              'expectedDeliveryIso', 'adminNote', 'updatedAt'
+            ])
+          )
           || (
             // Customer Full Edit Before Admin Confirmation
             existing().userId == request.auth.uid
@@ -650,7 +713,7 @@ service cloud.firestore {
     // 3b. Non-PII Order Tracking Lookup (Exact orderCode get only, no list scraping)
     match /order_tracking/{orderCode} {
       allow get: if isValidId(orderCode);
-      allow create: if isVerified()
+      allow create: if isActiveAccount()
         && isValidId(orderCode)
         && isValidOrderTracking(incoming(), orderCode)
         && incoming().userId == request.auth.uid
@@ -660,7 +723,7 @@ service cloud.firestore {
         && !('afterSalesStatus' in incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerified()
+      allow update: if isActiveAccount()
         && isValidId(orderCode)
         && isValidOrderTracking(incoming(), orderCode)
         && incoming().userId == existing().userId
@@ -669,6 +732,12 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           isAdmin()
+          || (
+            isStaff()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'carrier', 'trackingCode', 'expectedDeliveryIso', 'updatedAt'
+            ])
+          )
           || (
             existing().userId == request.auth.uid
             && existing().status == 'PENDING'
@@ -714,13 +783,13 @@ service cloud.firestore {
     match /reviews/{reviewId} {
       allow get: if isValidId(reviewId);
       allow list: if true;
-      allow create: if isVerified()
+      allow create: if isActiveAccount()
         && isValidId(reviewId)
         && isValidReview(incoming())
         && incoming().userId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerified()
+      allow update: if isActiveAccount()
         && isValidId(reviewId)
         && isValidReview(incoming())
         && incoming().userId == existing().userId
@@ -739,37 +808,44 @@ service cloud.firestore {
       allow delete: if isValidId(reviewId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
     }
 
-    // 5. Store Catalog Overrides (Public Read, Admin Write)
+    // 5. Store Catalog Products (Public Read, Staff Create/Edit, Admin Full CRUD incl. Delete & isPublished)
     match /products/{productId} {
       allow get: if isValidId(productId);
       allow list: if true;
-      allow create: if isAdmin()
+      allow create: if isStaffOrAdmin()
         && isValidId(productId)
         && isValidProductOverride(incoming(), productId)
+        && (!('createdBy' in incoming()) || incoming().createdBy == request.auth.uid)
         && incoming().updatedAt == request.time;
-      allow update: if isAdmin()
+      allow update: if isStaffOrAdmin()
         && isValidId(productId)
         && isValidProductOverride(incoming(), productId)
         && incoming().id == existing().id
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'sku', 'name', 'subtitle', 'category', 'price',
-          'compareAtPrice', 'image', 'dimensions', 'leadTime', 'description',
-          'editionNote', 'active', 'variants', 'specs', 'updatedAt'
-        ]);
+        && (
+          isAdmin()
+          || (
+            isStaff()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'sku', 'name', 'subtitle', 'category', 'price',
+              'compareAtPrice', 'image', 'dimensions', 'leadTime', 'description',
+              'editionNote', 'active', 'variants', 'specs', 'updatedAt'
+            ])
+          )
+        );
       allow delete: if isAdmin() && isValidId(productId);
     }
 
-    // 6. Variant Sold Counters (Public Read, Bounded Atomic Verified User Updates)
+    // 6. Variant Sold Counters (Public Read, Bounded Atomic Active User Updates)
     match /product_sales/{saleKey} {
       allow get: if isValidId(saleKey);
       allow list: if true;
-      allow create: if isVerified()
+      allow create: if isActiveAccount()
         && isValidId(saleKey)
         && isValidProductSale(incoming())
         && incoming().soldCount <= 99
         && incoming().updatedAt == request.time;
-      allow update: if isVerified()
+      allow update: if isActiveAccount()
         && isValidId(saleKey)
         && isValidProductSale(incoming())
         && incoming().productId == existing().productId
@@ -786,7 +862,7 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(saleKey);
     }
 
-    // 7. Store Vouchers (Public Read, Admin Write, Verified Usage Increment/Release)
+    // 7. Store Vouchers (Public Read, Admin Write, Active User Usage Increment/Release)
     match /vouchers/{voucherCode} {
       allow get: if isValidId(voucherCode);
       allow list: if true;
@@ -794,7 +870,7 @@ service cloud.firestore {
         && isValidId(voucherCode)
         && isValidVoucher(incoming(), voucherCode)
         && incoming().updatedAt == request.time;
-      allow update: if isVerified()
+      allow update: if isActiveAccount()
         && isValidId(voucherCode)
         && isValidVoucher(incoming(), voucherCode)
         && incoming().code == existing().code
@@ -832,9 +908,9 @@ service cloud.firestore {
 
     // 9. Customer-Admin Real-Time Support Chat & Resilient Media Storage
     match /chats/{chatId} {
-      allow get: if isValidId(chatId) && isVerified() && (isOwner(chatId) || isAdmin());
-      allow list: if isVerified() && (existing().userId == request.auth.uid || isAdmin());
-      allow create: if isVerified()
+      allow get: if isValidId(chatId) && isActiveAccount() && (isOwner(chatId) || isAdmin());
+      allow list: if isActiveAccount() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isActiveAccount()
         && isValidId(chatId)
         && isOwner(chatId)
         && isValidChatThread(incoming(), chatId)
@@ -844,7 +920,7 @@ service cloud.firestore {
         && incoming().lastMessageAt == request.time
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerified()
+      allow update: if isActiveAccount()
         && isValidId(chatId)
         && isValidChatThread(incoming(), chatId)
         && incoming().userId == existing().userId
@@ -853,7 +929,6 @@ service cloud.firestore {
         && (
           isAdmin()
           || (
-            // Action: Customer sends message & updates thread preview
             isOwner(chatId)
             && incoming().lastSenderRole == 'CUSTOMER'
             && incoming().unreadByCustomer == 0
@@ -866,7 +941,6 @@ service cloud.firestore {
             ])
           )
           || (
-            // Action: Customer marks thread messages as read
             isOwner(chatId)
             && incoming().unreadByCustomer == 0
             && incoming().diff(existing()).affectedKeys().hasOnly(['unreadByCustomer', 'updatedAt'])
@@ -875,9 +949,9 @@ service cloud.firestore {
       allow delete: if isValidId(chatId) && isAdmin();
 
       match /messages/{messageId} {
-        allow get: if isValidId(chatId) && isValidId(messageId) && isVerified() && (isOwner(chatId) || isAdmin());
-        allow list: if isVerified() && (isOwner(chatId) || isAdmin());
-        allow create: if isVerified()
+        allow get: if isValidId(chatId) && isValidId(messageId) && isActiveAccount() && (isOwner(chatId) || isAdmin());
+        allow list: if isActiveAccount() && (isOwner(chatId) || isAdmin());
+        allow create: if isActiveAccount()
           && isValidId(chatId)
           && isValidId(messageId)
           && isValidChatMessage(incoming(), chatId)
@@ -893,9 +967,9 @@ service cloud.firestore {
       }
 
       match /media/{mediaId} {
-        allow get: if isValidId(chatId) && isValidId(mediaId) && isVerified() && (isOwner(chatId) || isAdmin());
-        allow list: if isVerified() && (isOwner(chatId) || isAdmin());
-        allow create: if isVerified()
+        allow get: if isValidId(chatId) && isValidId(mediaId) && isActiveAccount() && (isOwner(chatId) || isAdmin());
+        allow list: if isActiveAccount() && (isOwner(chatId) || isAdmin());
+        allow create: if isActiveAccount()
           && isValidId(chatId)
           && isValidId(mediaId)
           && (isOwner(chatId) || isAdmin())
@@ -907,9 +981,9 @@ service cloud.firestore {
         allow delete: if isValidId(chatId) && isValidId(mediaId) && isAdmin();
 
         match /chunks/{chunkId} {
-          allow get: if isValidId(chatId) && isValidId(mediaId) && isValidId(chunkId) && isVerified() && (isOwner(chatId) || isAdmin());
-          allow list: if isVerified() && (isOwner(chatId) || isAdmin());
-          allow create: if isVerified()
+          allow get: if isValidId(chatId) && isValidId(mediaId) && isValidId(chunkId) && isActiveAccount() && (isOwner(chatId) || isAdmin());
+          allow list: if isActiveAccount() && (isOwner(chatId) || isAdmin());
+          allow create: if isActiveAccount()
             && isValidId(chatId)
             && isValidId(mediaId)
             && isValidId(chunkId)
@@ -928,7 +1002,7 @@ service cloud.firestore {
     match /payment_ledger/{orderCode} {
       allow get: if isValidId(orderCode) && isAdmin();
       allow list: if isAdmin();
-      allow create: if isVerified()
+      allow create: if isActiveAccount()
         && isValidId(orderCode)
         && isValidPaymentLedger(incoming(), orderCode)
         && incoming().recordedByUid == request.auth.uid
@@ -975,17 +1049,22 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(settingId);
     }
 
-    // 13. Immutable Operational Audit Logs
+    // 13. Immutable Operational Audit Logs (Admin reads all; Staff & Customer append bounded actions)
     match /activity_logs/{logId} {
       allow get: if isValidId(logId) && isAdmin();
       allow list: if isAdmin();
-      allow create: if isVerified()
+      allow create: if isActiveAccount()
         && isValidId(logId)
         && isValidActivityLog(incoming(), logId)
         && incoming().actorUid == request.auth.uid
         && incoming().createdAt == request.time
         && (
           isAdmin()
+          || (
+            isStaff()
+            && incoming().actorRole == 'STAFF'
+            && incoming().action in ['ORDER_UPDATED', 'PRODUCT_SAVED']
+          )
           || (
             incoming().actorRole == 'CUSTOMER'
             && incoming().action in [

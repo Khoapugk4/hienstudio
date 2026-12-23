@@ -2,7 +2,29 @@ import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { doc, getDocFromServer, initializeFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
-import firebaseConfig from '../../firebase-applet-config.json';
+import appletFirebaseConfig from '../../firebase-applet-config.json';
+
+const env = import.meta.env;
+const hasViteFirebaseEnv = Boolean(
+  env.VITE_FIREBASE_API_KEY &&
+    env.VITE_FIREBASE_AUTH_DOMAIN &&
+    env.VITE_FIREBASE_PROJECT_ID &&
+    env.VITE_FIREBASE_APP_ID,
+);
+
+export const firebaseConfig = hasViteFirebaseEnv
+  ? {
+      apiKey: env.VITE_FIREBASE_API_KEY as string,
+      authDomain: env.VITE_FIREBASE_AUTH_DOMAIN as string,
+      projectId: env.VITE_FIREBASE_PROJECT_ID as string,
+      storageBucket: (env.VITE_FIREBASE_STORAGE_BUCKET as string) || appletFirebaseConfig.storageBucket,
+      messagingSenderId:
+        (env.VITE_FIREBASE_MESSAGING_SENDER_ID as string) || appletFirebaseConfig.messagingSenderId,
+      appId: env.VITE_FIREBASE_APP_ID as string,
+      firestoreDatabaseId:
+        (env.VITE_FIREBASE_DATABASE_ID as string) || appletFirebaseConfig.firestoreDatabaseId,
+    }
+  : appletFirebaseConfig;
 
 const app = initializeApp(firebaseConfig);
 export const db = initializeFirestore(

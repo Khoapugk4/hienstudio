@@ -32,6 +32,9 @@ export interface Product {
   blueprintCode?: 'ARCH-07' | 'ARCH-08';
   editionNote?: string;
   active?: boolean;
+  isPublished?: boolean;
+  createdBy?: string;
+  createdAtIso?: string;
   featuredRank: number;
   materials: string[];
   dimensions: string;
@@ -101,6 +104,7 @@ export interface VatInvoiceInfo {
 export interface OrderRecord {
   id: string;
   userId: string;
+  customerId?: string;
   orderCode: string;
   customerName: string;
   customerPhone: string;
@@ -124,6 +128,7 @@ export interface OrderRecord {
   shippingFee: number;
   totalAmount: number;
   status: OrderStatus;
+  updatedBy?: string;
   trackingCode?: string;
   carrier?: string;
   expectedDeliveryIso?: string;
@@ -165,14 +170,21 @@ export interface ProductReview {
   createdAtIso: string;
 }
 
+export type UserRole = 'admin' | 'user' | 'customer';
+export type AccountStatus = 'active' | 'locked';
+
 export interface UserProfileData {
   uid: string;
   displayName: string;
+  fullName?: string;
   email: string;
   phone: string;
   defaultAddress: string;
   defaultCity: string;
   wishlist: string[];
+  role: UserRole;
+  status: AccountStatus;
+  createdAtIso?: string;
 }
 
 export interface AuthErrorState {
@@ -334,7 +346,7 @@ export interface ActivityLogRecord {
   id: string;
   actorUid: string;
   actorEmail?: string;
-  actorRole: 'ADMIN' | 'CUSTOMER' | 'SYSTEM';
+  actorRole: 'ADMIN' | 'STAFF' | 'CUSTOMER' | 'SYSTEM';
   action: ActivityLogAction;
   targetType: ActivityLogTargetType;
   targetId: string;

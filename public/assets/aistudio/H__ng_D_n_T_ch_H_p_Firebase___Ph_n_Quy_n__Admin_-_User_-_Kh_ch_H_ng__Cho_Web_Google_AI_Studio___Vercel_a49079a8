@@ -1,0 +1,501 @@
+﻿HƯỚNG DẪN THỰC HÀNH: TÍCH HỢP CƠ SỞ DỮ LIỆU FIREBASE & PHÂN QUYỀN (ADMIN - USER - KHÁCH HÀNG) CHO ỨNG DỤNG WEB
+Tài liệu hướng dẫn kỹ thuật chi tiết dành cho sinh viên chuyên ngành Công nghệ Thông tin, Kỹ thuật Phần mềm và Thiết kế Web.
+THÔNG TIN CHUNG
+* Bối cảnh thực hành: Tiếp nối kết quả từ bài thực hành trước, sinh viên đã hoàn thành xây dựng giao diện ứng dụng web tương tác hoàn chỉnh theo chủ đề tự chọn (sử dụng Google AI Studio / React / Vite) và đã triển khai phiên bản ban đầu lên nền tảng Vercel. Hiện tại, dữ liệu hệ thống vẫn đang ở dạng dữ liệu mẫu (mock data) hoặc lưu trữ cục bộ tạm thời (LocalStorage).
+* Mục tiêu của buổi thực hành:
+   1. Chuyển đổi toàn diện hệ thống lưu trữ dữ liệu từ phía Client/LocalStorage sang cơ sở dữ liệu đám mây Firebase (Firebase Authentication & Cloud Firestore).
+   2. Xây dựng quy trình xác thực người dùng (Đăng ký, Đăng nhập, Đăng xuất) và mô hình phân quyền theo vai trò (RBAC - Role-Based Access Control) bao gồm 3 vai trò: Admin, User (Nhân viên/Thành viên nội bộ) và Khách hàng (Customer).
+   3. Hoàn thiện hệ thống trang giao diện (Sitemap) cho từng nhóm quyền, cấu hình bộ định tuyến bảo vệ (Protected Routes) và xây dựng quy tắc bảo mật dữ liệu máy chủ (Firestore Security Rules).
+   4. Quản lý cấu hình thông qua biến môi trường (Environment Variables) và triển khai bản phát hành chính thức lên Vercel.
+PHẦN 1: THIẾT KẾ PHÂN QUYỀN & CƠ SỞ DỮ LIỆU CLOUD FIRESTORE
+1.1. Định nghĩa 3 vai trò (Roles) trong hệ thống
+* Admin (Quản trị viên - role: "admin"): Nắm toàn quyền quản trị hệ sinh thái ứng dụng. Có quyền truy cập bảng điều khiển thống kê tổng quan (doanh thu, đơn hàng, tăng trưởng người dùng); quản trị tài khoản (phân quyền vai trò, khóa hoặc mở khóa tài khoản); thực hiện toàn quyền Create - Read - Update - Delete (CRUD) trên tất cả các tài nguyên dữ liệu và cấu hình hệ thống.
+* User (Nhân viên / Thành viên nội bộ - role: "user"): Đóng vai trò vận hành nghiệp vụ. Được truy cập khu vực làm việc nội bộ để đăng tải và cập nhật nội dung (sản phẩm, khóa học, bài viết, dịch vụ) và tiếp nhận, xử lý trạng thái đơn hàng hoặc yêu cầu dịch vụ của khách hàng. Không có quyền can thiệp vào tài khoản của người khác và không có quyền xóa vĩnh viễn các tài nguyên cốt lõi.
+* Khách hàng (role: "customer" & Khách vãng lai):
+   * Khách vãng lai (Chưa đăng nhập): Được phép duyệt trang chủ, khám phá danh mục, tìm kiếm, lọc và xem thông tin chi tiết của các sản phẩm/dịch vụ công khai.
+   * Khách hàng đã đăng nhập (role: "customer"): Có đầy đủ quyền của khách vãng lai, đồng thời được khởi tạo đơn đặt hàng/yêu cầu đặt chỗ, theo dõi lịch sử và tiến độ xử lý của đơn hàng cá nhân, và chỉnh sửa thông tin hồ sơ của chính mình.
+1.2. Bảng Ma trận phân quyền (Permission Matrix)
+Nhóm chức năng nghiệp vụ
+	Khách vãng lai
+	Khách hàng (customer)
+	User (user)
+	Admin (admin)
+	Xem Trang chủ, Danh sách, Bộ lọc & Chi tiết
+	Có
+	Có
+	Có
+	Có
+	Đăng ký / Đăng nhập / Cập nhật hồ sơ cá nhân
+	Đăng ký & Đăng nhập
+	Có
+	Có
+	Có
+	Tạo đơn hàng / Đặt lịch & Xem lịch sử cá nhân
+	Không (Chuyển hướng Login)
+	Có
+	Có
+	Có
+	Xem & Cập nhật trạng thái đơn hàng của khách
+	Không
+	Không
+	Có
+	Có
+	Thêm mới & Cập nhật mục dữ liệu chính (Items)
+	Không
+	Không
+	Có (Không được xóa)
+	Toàn quyền (Thêm, Sửa, Xóa)
+	Xóa cứng dữ liệu & Cấu hình hệ thống
+	Không
+	Không
+	Không
+	Có
+	Xem Bảng điều khiển thống kê (Dashboard)
+	Không
+	Không
+	Xem báo cáo cơ bản
+	Xem toàn bộ chỉ số
+	Quản lý tài khoản & Phân quyền vai trò (Role)
+	Không
+	Không
+	Không
+	Có
+	1.3. Thiết kế cấu trúc Collections trên Cloud Firestore
+Mô hình dữ liệu yêu cầu tối thiểu 3 collection chuẩn hóa sau (sinh viên có thể đặt tên collection items và orders cho sát với chủ đề đã chọn như products, courses, services, bookings):
+1. Collection users
+Lưu ý: Document ID phải khớp chính xác với uid được cấp phát từ Firebase Authentication.
+
+
+* uid (string): Mã định danh duy nhất của người dùng từ Firebase Authentication.
+* email (string): Địa chỉ email đăng ký của người dùng.
+* fullName (string): Họ tên hiển thị của tài khoản.
+* role (string): Vai trò hệ thống, nhận 1 trong 3 giá trị: "admin", "user", "customer" (giá trị mặc định khi tự đăng ký là "customer").
+* status (string): Trạng thái tài khoản, nhận giá trị "active" hoặc "locked".
+* createdAt (timestamp): Thời điểm khởi tạo tài khoản trên hệ thống.
+2. Collection items (Tùy biến theo đề tài: products, posts, services...)
+* title (string): Tiêu đề hoặc tên của sản phẩm/dịch vụ.
+* description (string): Mô tả nội dung chi tiết.
+* price (number): Mức giá hoặc chỉ số định lượng liên quan.
+* category (string): Phân loại danh mục của mục dữ liệu.
+* imageUrl (string): Đường dẫn hình ảnh minh họa.
+* isPublished (boolean): Cờ xác định trạng thái hiển thị công khai.
+* createdBy (string): uid của nhân sự khởi tạo bản ghi.
+* createdAt (timestamp): Thời điểm bản ghi được tạo.
+3. Collection orders (Tùy biến theo đề tài: bookings, registrations, requests...)
+* customerId (string): uid của khách hàng tạo giao dịch/yêu cầu.
+* customerName (string): Họ tên khách hàng tại thời điểm đặt.
+* items (array): Mảng danh sách các mục được chọn (gồm id, title, quantity, price).
+* totalAmount (number): Tổng giá trị của đơn hàng/yêu cầu.
+* status (string): Trạng thái xử lý: "pending" (Chờ tiếp nhận), "processing" (Đang xử lý), "completed" (Hoàn thành), "cancelled" (Đã hủy).
+* updatedBy (string): uid của User hoặc Admin cập nhật trạng thái gần nhất.
+* createdAt (timestamp): Thời điểm khởi tạo đơn hàng.
+PHẦN 2: HỆ THỐNG CÁC TRANG GIAO DIỆN BẮT BUỘC (SITEMAP)
+Nhóm trang
+	Đường dẫn (Route)
+	Tên trang giao diện
+	Quyền truy cập
+	Mô tả chức năng chính
+	Công khai & Xác thực
+	/
+	Trang chủ (Home)
+	Mọi đối tượng
+	Banner giới thiệu, khối danh mục, sản phẩm nổi bật, Navbar hiển thị menu linh hoạt theo trạng thái auth.
+	Công khai & Xác thực
+	/explore hoặc /products
+	Khám phá & Danh mục
+	Mọi đối tượng
+	Hiển thị toàn bộ danh sách dữ liệu từ Firestore, tích hợp thanh tìm kiếm theo tên và lọc theo nhóm.
+	Công khai & Xác thực
+	/items/:id
+	Chi tiết mục dữ liệu
+	Mọi đối tượng
+	Chi tiết thông số, hình ảnh, giá cả kèm nút tương tác (Thêm giỏ hàng / Đặt hẹn / Đăng ký).
+	Công khai & Xác thực
+	/login
+	Đăng nhập
+	Khách vãng lai
+	Form xác thực Email/Mật khẩu; tự động điều hướng đúng trang căn cứ theo role sau khi đăng nhập thành công.
+	Công khai & Xác thực
+	/register
+	Đăng ký tài khoản
+	Khách vãng lai
+	Biểu mẫu khởi tạo tài khoản mới; tự động đồng bộ vào collection users với role: "customer".
+	Công khai & Xác thực
+	/403
+	Từ chối truy cập (Unauthorized)
+	Mọi đối tượng
+	Hiển thị thông báo không có quyền hạn truy cập kèm nút điều hướng quay về Trang chủ.
+	Khách hàng
+	/checkout hoặc /booking
+	Xác nhận đặt hàng / Gửi yêu cầu
+	customer, user, admin
+	Form xác nhận thông tin liên lạc, ghi chú và tạo mới document giao dịch vào collection orders.
+	Khách hàng
+	/my-orders
+	Lịch sử giao dịch của tôi
+	customer, user, admin
+	Chỉ hiển thị các đơn hàng có customerId == currentUser.uid; hiển thị trạng thái và tiến độ xử lý.
+	Khách hàng
+	/profile
+	Hồ sơ người dùng
+	Người dùng đã đăng nhập
+	Hiển thị email, cấp bậc/vai trò hiện tại, cho phép cập nhật họ tên và số điện thoại cá nhân.
+	User (Nhân viên)
+	/staff/dashboard
+	Bàn làm việc nghiệp vụ
+	user, admin
+	Thống kê số lượng đơn mới cần tiếp nhận, danh sách đầu việc được phân công trong ngày.
+	User (Nhân viên)
+	/staff/items
+	Quản trị dữ liệu nội dung
+	user, admin
+	Bảng quản lý dữ liệu: Thêm mới bản ghi, chỉnh sửa nội dung đã có (ẩn hoàn toàn nút Xóa với user).
+	User (Nhân viên)
+	/staff/orders
+	Quản trị & Xử lý đơn hàng
+	user, admin
+	Bảng danh sách đơn hàng toàn hệ thống; cho phép cập nhật trạng thái (pending -> processing -> completed).
+	Quản trị viên
+	/admin/dashboard
+	Bảng điều khiển quản trị tối cao
+	Chỉ admin
+	Báo cáo trực quan: Tổng số tài khoản, tổng doanh số, tổng lượng đơn hàng, đồ thị tăng trưởng (dữ liệu thật).
+	Quản trị viên
+	/admin/users
+	Quản lý người dùng & Phân quyền
+	Chỉ admin
+	Danh sách toàn bộ tài khoản; bảng đổi quyền nhanh (customer <-> user <-> admin) và khóa/mở khóa tài khoản.
+	Quản trị viên
+	/admin/items
+	Quản lý toàn diện kho dữ liệu
+	Chỉ admin
+	Đầy đủ quyền CRUD: Thêm, sửa, xóa vĩnh viễn bản ghi và bật/tắt cờ hiển thị công khai (isPublished).
+	Quản trị viên
+	/admin/orders
+	Quản lý vòng đời giao dịch
+	Chỉ admin
+	Quản lý chuyên sâu mọi đơn hàng, cho phép can thiệp hủy đơn, hoàn tiền hoặc xóa bản ghi giao dịch lỗi.
+	PHẦN 3: HƯỚNG DẪN TỪNG BƯỚC THIẾT LẬP FIREBASE
+Bước 1: Tạo dự án Firebase
+1. Truy cập Firebase Console và đăng nhập bằng tài khoản Google cá nhân.
+2. Nhấn nút Create a project (hoặc Add project).
+3. Điền tên dự án (ví dụ: web-ban-hang-sv), chọn Continue. Ở bước Google Analytics, sinh viên có thể tắt tính năng này để tối ưu tốc độ khởi tạo, sau đó nhấn Create project và chờ hoàn tất.
+Bước 2: Đăng ký ứng dụng Web và lấy cấu hình (Config)
+1. Tại màn hình Project Overview, nhấn vào biểu tượng Web (</>) để đăng ký ứng dụng.
+2. Nhập biệt danh cho ứng dụng (App nickname) và nhấn Register app.
+3. Sao chép và lưu trữ đối tượng firebaseConfig để phục vụ cấu hình biến môi trường:
+
+
+const firebaseConfig = {
+  apiKey: "AIzaSy...",
+  authDomain: "du-an-sv.firebaseapp.com",
+  projectId: "du-an-sv",
+  storageBucket: "du-an-sv.appspot.com",
+  messagingSenderId: "123456789",
+  appId: "1:123456789:web:abcdef"
+};
+Bước 3: Kích hoạt dịch vụ xác thực (Firebase Authentication)
+1. Ở bảng điều hướng bên trái, chọn Build -> Authentication, sau đó nhấn Get started.
+2. Tại thẻ Sign-in method, bấm chọn nhà cung cấp Email/Password.
+3. Gạt công tắc Enable tại mục Email/Password (không cần bật mục Email link), sau đó nhấn Save.
+Bước 4: Khởi tạo cơ sở dữ liệu Cloud Firestore
+1. Ở menu bên trái, chọn Build -> Firestore Database, sau đó nhấn Create database.
+2. Chọn khu vực máy chủ (Location): ưu tiên chọn asia-southeast1 (Singapore) hoặc asia-east1 để đảm bảo độ trễ thấp nhất đối với người dùng tại Việt Nam.
+3. Chọn chế độ kiểm thử ban đầu: Start in test mode -> Nhấn Create.
+Bước 5: Thiết lập tài khoản Admin đầu tiên (Quy trình chuẩn)
+* Nguyên tắc bảo mật: Tuyệt đối không thiết kế ô lựa chọn vai trò (Role dropdown) trên màn hình Đăng ký phía Client để tránh nguy cơ người dùng tự cấp quyền Admin.
+* Quy trình thực hiện:
+   1. Sau khi hoàn thành giao diện Đăng ký, thực hiện đăng ký một tài khoản quản trị viên bình thường qua giao diện web (ví dụ: admin@demo.com). Tài khoản này sẽ được hệ thống gán mặc định role: "customer".
+   2. Mở Firebase Console -> Firestore Database -> Chọn collection users.
+   3. Tìm đến document có trường email là admin@demo.com. Nhấn vào giá trị của trường role, chỉnh sửa từ "customer" thành "admin" và lưu lại.
+   4. Từ thời điểm này, tài khoản admin@demo.com đã sở hữu quyền Quản trị viên và có thể đăng nhập vào hệ thống để truy cập trang /admin/users nhằm cấp quyền cho các tài khoản khác.
+Bước 6: Cấu hình bảo mật phía máy chủ (Firestore Security Rules)
+Chỉ ẩn giao diện hoặc chặn route ở phía Client là chưa đủ để bảo vệ hệ thống trước các công cụ khai thác API trực tiếp. Cần thiết lập Rules chặt chẽ tại tab Firestore Database -> Rules:
+
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+
+    // Các hàm bổ trợ kiểm tra xác thực và phân quyền
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+
+    function getUserRole() {
+      return isSignedIn() ? getUserData().role : null;
+    }
+
+
+    function isAdmin() {
+      return getUserRole() == 'admin';
+    }
+
+
+    function isStaffOrAdmin() {
+      return getUserRole() == 'user' || getUserRole() == 'admin';
+    }
+
+
+    // 1. Quy tắc cho collection users
+    match /users/{userId} {
+      // Người dùng được đọc dữ liệu của chính mình; Admin được đọc danh sách tất cả người dùng
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+
+
+      // Khi tự đăng ký tài khoản mới: bắt buộc role phải là 'customer' và trạng thái 'active'
+      allow create: if isSignedIn() 
+                    && request.auth.uid == userId 
+                    && request.resource.data.role == 'customer'
+                    && request.resource.data.status == 'active';
+
+
+      // Người dùng tự sửa thông tin cá nhân (không được đổi role); Admin được toàn quyền cập nhật
+      allow update: if isSignedIn() && (
+        (request.auth.uid == userId && request.resource.data.role == resource.data.role) ||
+        isAdmin()
+      );
+
+
+      // Chỉ Admin mới có quyền xóa tài khoản khỏi Firestore
+      allow delete: if isAdmin();
+    }
+
+
+    // 2. Quy tắc cho collection items (Sản phẩm / Dịch vụ)
+    match /items/{itemId} {
+      // Cho phép tất cả mọi người (kể cả khách vãng lai) đọc dữ liệu hiển thị
+      allow read: if true;
+
+
+      // Nhân viên và Admin được phép thêm mới hoặc chỉnh sửa thông tin
+      allow create, update: if isStaffOrAdmin();
+
+
+      // Chỉ duy nhất Admin được phép xóa dữ liệu
+      allow delete: if isAdmin();
+    }
+
+
+    // 3. Quy tắc cho collection orders (Đơn hàng / Yêu cầu)
+    match /orders/{orderId} {
+      // Khách hàng chỉ xem được đơn của mình; Nhân viên và Admin xem được toàn bộ
+      allow read: if isSignedIn() && (
+        resource.data.customerId == request.auth.uid || 
+        isStaffOrAdmin()
+      );
+
+
+      // Khách hàng đã đăng nhập được tạo đơn và gán đúng UID của mình
+      allow create: if isSignedIn() && request.resource.data.customerId == request.auth.uid;
+
+
+      // Khách hàng có thể hủy đơn khi còn pending; Nhân viên & Admin được cập nhật tiến độ xử lý
+      allow update: if isSignedIn() && (
+        (resource.data.customerId == request.auth.uid && resource.data.status == 'pending') ||
+        isStaffOrAdmin()
+      );
+
+
+      // Chỉ Admin được xóa đơn hàng khỏi hệ sinh thái
+      allow delete: if isAdmin();
+    }
+  }
+}
+PHẦN 4: HƯỚNG DẪN VIẾT PROMPT TRÊN GOOGLE AI STUDIO
+Để đảm bảo AI sinh mã nguồn chính xác, nhất quán và không làm mất đi các hiệu ứng giao diện sẵn có của dự án tuần trước, sinh viên cần thực hiện lần lượt 3 Prompt nối tiếp nhau trong cùng một phiên làm việc:
+Prompt 1: Tích hợp Firebase SDK, Quản lý Xác thực & Đồng bộ Role
+Tôi đang phát triển ứng dụng web React (sử dụng TypeScript, Tailwind CSS, Vite) cho đề tài: [ĐIỀN TÊN ĐỀ TÀI CỦA BẠN - VÍ DỤ: CỬA HÀNG BÁN ĐỒ CÔNG NGHỆ].
+
+
+Hãy giữ nguyên toàn bộ cấu trúc giao diện và layout hiện có, đồng thời thực hiện các nâng cấp sau:
+1. Cài đặt và tích hợp gói thư viện `firebase` (phiên bản mô-đun modular v9+).
+2. Tạo file cấu hình `src/firebase.ts` để khởi tạo Firebase App, Authentication và Cloud Firestore bằng cách đọc từ các biến môi trường:
+   - `import.meta.env.VITE_FIREBASE_API_KEY`
+   - `import.meta.env.VITE_FIREBASE_AUTH_DOMAIN`
+   - `import.meta.env.VITE_FIREBASE_PROJECT_ID`
+   - `import.meta.env.VITE_FIREBASE_STORAGE_BUCKET`
+   - `import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID`
+   - `import.meta.env.VITE_FIREBASE_APP_ID`
+3. Tạo `AuthContext` và hook `useAuth()` để theo dõi trạng thái `onAuthStateChanged`. Khi người dùng đăng nhập thành công, hãy tự động truy vấn vào collection `users` trên Firestore với Document ID chính là `user.uid` để lấy thông tin vai trò (`role`: 'admin' | 'user' | 'customer') và trạng thái (`status`). Cung cấp các hàm `login`, `register`, `logout`.
+4. Xây dựng trang `/login` cho phép đăng nhập bằng Email/Mật khẩu. Sau khi đăng nhập thành công, tự động điều hướng:
+   - Nếu `role === 'admin'`: chuyển về `/admin/dashboard`
+   - Nếu `role === 'user'`: chuyển về `/staff/dashboard`
+   - Nếu `role === 'customer'`: chuyển về `/`
+5. Xây dựng trang `/register` gồm các trường: Họ tên, Email, Mật khẩu, Xác nhận mật khẩu. Khi đăng ký thành công qua Firebase Auth, tự động tạo mới document trong collection `users` với Document ID là `uid`, lưu trữ: `uid`, `email`, `fullName`, `role: "customer"`, `status: "active"`, `createdAt: serverTimestamp()`.
+Prompt 2: Xây dựng ProtectedRoute và Toàn bộ Sitemap Phân quyền
+Tiếp tục dự án trên, hãy hoàn thiện kiến trúc định tuyến bảo vệ và các trang giao diện cho từng vai trò theo cấu trúc sau:
+
+
+1. Tạo component `ProtectedRoute` hỗ trợ prop `allowedRoles: string[]`:
+   - Đang kiểm tra trạng thái đăng nhập (loading): Hiển thị spinner tải trang chỉn chu.
+   - Nếu chưa đăng nhập: Điều hướng về trang `/login`.
+   - Nếu tài khoản có `status === 'locked'`: Hiển thị thông báo tài khoản bị khóa và nút Đăng xuất.
+   - Nếu đã đăng nhập nhưng `role` không thuộc `allowedRoles`: Điều hướng sang trang `/403` (Unauthorized).
+
+
+2. Xây dựng trang `/403` thông báo người dùng không đủ quyền hạn truy cập kèm nút bấm quay về Trang chủ.
+
+
+3. Nâng cấp thanh điều hướng (Navbar):
+   - Chưa đăng nhập: Hiển thị nút "Đăng nhập", "Đăng ký".
+   - Khách hàng (`customer`): Hiển thị menu "Khám phá", "Đơn hàng của tôi", "Hồ sơ cá nhân", "Đăng xuất".
+   - Nhân viên (`user`): Hiển thị menu "Bàn làm việc", "Quản lý nội dung", "Xử trị đơn hàng", "Hồ sơ cá nhân", "Đăng xuất".
+   - Quản trị viên (`admin`): Hiển thị menu "Tổng quan", "Quản lý người dùng", "Kho hàng/Nội dung", "Đơn hàng", "Đăng xuất".
+
+
+4. Khởi tạo khung giao diện đầy đủ (gồm layout chuyên nghiệp, bảng dữ liệu, nút thao tác) cho các trang:
+   - Khách hàng: `/checkout`, `/my-orders`, `/profile`
+   - Nhân viên: `/staff/dashboard`, `/staff/items`, `/staff/orders`
+   - Quản trị viên: `/admin/dashboard`, `/admin/users`, `/admin/items`, `/admin/orders`
+Prompt 3: Thay thế Dữ liệu Giả bằng CRUD Thật trên Cloud Firestore
+Tiếp tục dự án, hãy xóa bỏ toàn bộ mock data tĩnh và LocalStorage, thay thế bằng các thao tác đọc/ghi dữ liệu thực tế với Cloud Firestore:
+
+
+1. Trang `/explore` (hoặc `/products`) và trang chi tiết `/items/:id`:
+   - Sử dụng `getDocs` và `getDoc` từ collection `items` (chỉ lấy các bản ghi có `isPublished == true`).
+   - Tích hợp bộ lọc danh mục và thanh tìm kiếm trực tiếp trên dữ liệu thật.
+
+
+2. Trang `/checkout` và `/my-orders`:
+   - Khi khách hàng hoàn tất form đặt hàng, dùng `addDoc` để thêm đơn mới vào collection `orders` với `customerId: currentUser.uid`, trạng thái mặc định `'pending'`.
+   - Trang `/my-orders`: Truy vấn danh sách đơn hàng có điều kiện `where("customerId", "==", currentUser.uid)` và sắp xếp giảm dần theo thời gian tạo.
+
+
+3. Trang của Nhân viên (`/staff/items`, `/staff/orders`):
+   - Cho phép thêm mới mục dữ liệu (`addDoc`) và chỉnh sửa (`updateDoc`) vào collection `items`. Không hiển thị nút xóa.
+   - Cho phép cập nhật trường `status` của đơn hàng (`updateDoc`) sang 'processing' hoặc 'completed' và ghi nhận `updatedBy: currentUser.uid`.
+
+
+4. Trang của Quản trị viên (`/admin/dashboard`, `/admin/users`, `/admin/items`, `/admin/orders`):
+   - `/admin/dashboard`: Đếm số lượng tài khoản, tổng số đơn, tổng doanh thu bằng dữ liệu thực tế.
+   - `/admin/users`: Đọc danh sách collection `users`, cho phép đổi vai trò (`admin` <-> `user` <-> `customer`) và đổi trạng thái (`active` <-> `locked`) qua `updateDoc`.
+   - `/admin/items`: Toàn quyền CRUD, bổ sung nút Xóa bản ghi bằng `deleteDoc`.
+
+
+5. Bổ sung trạng thái xử lý: State hiển thị khi đang tải (Skeleton/Spinner), thông báo Toast thành công (Success) hoặc lỗi (Error) rõ ràng cho từng hành vi bấm nút.
+PHẦN 5: CẤU HÌNH BIẾN MÔI TRƯỜNG & DEPLOY CẬP NHẬT LÊN VERCEL
+5.1. Lưu ý bảo mật mã nguồn
+* Sinh viên tuyệt đối không đưa các khóa xác thực và cấu hình vào mã nguồn rồi commit công khai lên GitHub.
+* Kiểm tra tệp .gitignore trong thư mục gốc của dự án, đảm bảo đã có các dòng sau trước khi thực hiện git push:
+
+
+.env
+.env.local
+.env.*.local
+node_modules/
+dist/
+5.2. Khai báo biến môi trường (Environment Variables) trên Vercel
+1. Đăng nhập vào bảng điều khiển Vercel và chọn dự án cần cập nhật.
+2. Truy cập vào mục Settings -> chọn Environment Variables.
+3. Lần lượt thêm đầy đủ 6 cặp Khóa - Giá trị (đối với dự án Vite/React):
+
+
+Tên biến môi trường (Key)
+	Giá trị mẫu (Value)
+	VITE_FIREBASE_API_KEY
+	AIzaSyD... (Lấy từ firebaseConfig)
+	VITE_FIREBASE_AUTH_DOMAIN
+	ten-du-an.firebaseapp.com
+	VITE_FIREBASE_PROJECT_ID
+	ten-du-an
+	VITE_FIREBASE_STORAGE_BUCKET
+	ten-du-an.appspot.com
+	VITE_FIREBASE_MESSAGING_SENDER_ID
+	1029384756
+	VITE_FIREBASE_APP_ID
+	1:1029384756:web:abcd...
+	
+
+(Lưu ý: Nếu dự án được tạo bằng Next.js, thay tiền tố VITE_ bằng NEXT_PUBLIC_).
+5.3. Kích hoạt triển khai lại (Redeploy)
+Sau khi hoàn tất cấu hình các biến môi trường, bản build hiện tại trên Vercel vẫn chưa nhận biến mới. Cần thực hiện:
+
+
+1. Chuyển sang thẻ Deployments trên thanh công cụ của Vercel.
+2. Tại bản triển khai gần nhất trên nhánh chính (Production), nhấn vào biểu tượng dấu ba chấm (...) ở góc phải.
+3. Chọn mục Redeploy và giữ nguyên tùy chọn redeploy để Vercel nạp các biến môi trường mới vào tiến trình build.
+5.4. Cấp phép tên miền Vercel trên Firebase Authentication
+Nếu không thực hiện bước này, tiến trình đăng nhập trên domain production sẽ bị Firebase chặn với mã lỗi auth/unauthorized-domain:
+
+
+1. Mở lại Firebase Console -> Build -> Authentication -> Thẻ Settings.
+2. Chọn mục Authorized domains ở khung cấu hình.
+3. Nhấn Add domain, dán đường dẫn tên miền Vercel của dự án (ví dụ: ten-du-an-sinh-vien.vercel.app) và nhấn Save.
+PHẦN 6: KỊCH BẢN KIỂM THỬ (TEST CASES) & TIÊU CHÍ CHẤM ĐIỂM
+6.1. Bảng kịch bản kiểm thử bắt buộc (Test Cases)
+STT
+	Tên kịch bản kiểm thử
+	Thao tác thực hiện
+	Kết quả kỳ vọng đạt chuẩn
+	TC1
+	Chặn khách vãng lai vào trang quản trị
+	Chưa đăng nhập, gõ trực tiếp URL /admin/dashboard trên thanh địa chỉ.
+	Trình duyệt tự động chuyển hướng về trang /login. Không để lộ bất kỳ giao diện quản trị nào.
+	TC2
+	Khách hàng tự đăng ký tài khoản
+	Điền form tại trang /register với email mới và nhấn Xác nhận.
+	Tạo thành công trên Firebase Auth, trong Firestore collection users xuất hiện bản ghi đúng UID với role: "customer".
+	TC3
+	Chặn vượt quyền bằng đường dẫn trực tiếp (403)
+	Đăng nhập tài khoản customer, gõ trực tiếp URL /admin/users hoặc /staff/dashboard.
+	Hệ thống ngăn chặn truy cập và tự động chuyển hướng người dùng đến trang /403 thông báo không đủ quyền.
+	TC4
+	Quản trị viên phân quyền cho Nhân viên
+	Đăng nhập tài khoản admin, vào trang /admin/users, chuyển role của một tài khoản từ customer sang user.
+	Tài khoản đó khi đăng nhập lại sẽ hiển thị bộ menu dành cho Nhân viên trên Navbar và truy cập bình thường vào /staff/orders.
+	TC5
+	Luồng nghiệp vụ xuyên suốt 3 vai trò
+	1. customer tạo một đơn hàng mới.2. user đăng nhập vào nhận đơn và chuyển trạng thái sang processing.3. admin vào kiểm tra.
+	1. Đơn hàng lưu thành công vào Firestore.2. Khách hàng xem trang /my-orders thấy trạng thái đã chuyển thành "Đang xử lý".3. Trang /admin/dashboard ghi nhận tăng trưởng số liệu.
+	TC6
+	Tính toàn vẹn và độc lập của dữ liệu (Persistence)
+	Mở cửa sổ trình duyệt ẩn danh hoàn toàn mới (Incognito) hoặc dùng thiết bị di động truy cập domain Vercel.
+	Dữ liệu sản phẩm hiển thị đầy đủ từ Firestore; đăng nhập bình thường bằng các tài khoản đã tạo trước đó; không bị lỗi mất dữ liệu như khi dùng LocalStorage.
+	6.2. Yêu cầu nộp bài & Thang điểm đánh giá (Rubric)
+Quy định sản phẩm nộp bài
+Sinh viên gửi báo cáo tổng kết thực hành bao gồm:
+
+
+1. Đường dẫn trang web đã triển khai đang hoạt động trên nền tảng Vercel.
+2. Đường dẫn kho mã nguồn công khai (Public GitHub Repository).
+3. Danh sách thông tin 03 tài khoản kiểm thử đã phân quyền sẵn trong báo cáo để giảng viên chấm thi trực tiếp:
+   * Tài khoản Quản trị viên: admin@demo.com | Mật khẩu: Admin@123456
+   * Tài khoản Nhân viên: staff@demo.com | Mật khẩu: Staff@123456
+   * Tài khoản Khách hàng: customer@demo.com | Mật khẩu: Customer@123456
+Thang điểm đánh giá chi tiết
+STT
+	Tiêu chí đánh giá chất lượng
+	Tỷ trọng
+	Chuẩn đầu ra yêu cầu
+	1
+	Tích hợp Firebase Auth & Firestore trên Vercel
+	25%
+	Kết nối thành công dự án với Firebase; hệ thống biến môi trường cấu hình đúng chuẩn; triển khai mượt mà không lỗi build; dữ liệu lưu trữ đám mây thực tế.
+	2
+	Đầy đủ kiến trúc trang giao diện (Sitemap)
+	25%
+	Xây dựng đầy đủ toàn bộ các màn hình giao diện theo yêu cầu cho cả 3 vai trò (Public, Customer, User, Admin) và trang thông báo lỗi 403.
+	3
+	Cơ chế phân quyền (RBAC) & Điều hướng bảo vệ
+	25%
+	ProtectedRoute hoạt động chuẩn xác; Navbar thay đổi linh hoạt theo vai trò; ngăn chặn triệt để hành vi cố tình nhập URL để vượt quyền.
+	4
+	Thiết lập quy tắc bảo mật máy chủ (Security Rules)
+	15%
+	Cấu hình Firestore Rules chính xác; ngăn chặn các hành vi đọc/ghi trái phép từ phía client; ràng buộc người dùng chỉ thao tác đúng phạm vi dữ liệu được cấp phép.
+	5
+	Trải nghiệm người dùng & Xử lý trạng thái ứng dụng
+	10%
+	Giao diện hiện đại, trực quan; có thanh báo trạng thái đang tải (Loading Spinner/Skeleton); thông báo phản hồi thao tác (Toast message) rõ ràng, thân thiện.
+	TỔNG
+	Điểm đánh giá toàn diện bài thực hành
+	100%
+	Đạt yêu cầu khi đạt tổng điểm từ 50% trở lên và hoàn thành đầy đủ các tiêu chí cốt lõi.

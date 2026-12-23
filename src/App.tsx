@@ -34,6 +34,7 @@ import {
 } from 'firebase/auth';
 import { ArrowRight, MessageSquare, Search, SlidersHorizontal, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AccountModal } from './components/AccountModal';
 import { AdminPage } from './components/AdminPage';
 import { CartDrawer } from './components/CartDrawer';
@@ -45,7 +46,19 @@ import { Header } from './components/Header';
 import { OrderTrackingModal } from './components/OrderTrackingModal';
 import { ProductCard } from './components/ProductCard';
 import { ProductDetailModal } from './components/ProductDetailModal';
+import { ProtectedRoute } from './components/ProtectedRoute';
 import { ShopTheRoomSection } from './components/ShopTheRoomSection';
+import { useAuth } from './contexts/AuthContext';
+import { AdminWorkspacePage } from './pages/AdminWorkspacePage';
+import { CheckoutPage } from './pages/CheckoutPage';
+import { ExplorePage } from './pages/ExplorePage';
+import { ForbiddenPage } from './pages/ForbiddenPage';
+import { ItemDetailPage } from './pages/ItemDetailPage';
+import { LoginPage } from './pages/LoginPage';
+import { MyOrdersPage } from './pages/MyOrdersPage';
+import { ProfilePage } from './pages/ProfilePage';
+import { RegisterPage } from './pages/RegisterPage';
+import { StaffWorkspacePage } from './pages/StaffWorkspacePage';
 import {
   CATALOG_PRODUCTS,
   MATERIAL_FILTERS,
@@ -151,6 +164,16 @@ function timestampToIso(val: unknown): string {
 }
 
 export default function App() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const {
+    role: authRole,
+    isAdmin: authIsAdmin,
+    isStaff: authIsStaff,
+    isStaffOrAdmin: authIsStaffOrAdmin,
+    isLocked: authIsLocked,
+  } = useAuth();
+
   // Navigation Page Mode
   const [pageMode, setPageMode] = useState<'store' | 'admin'>('store');
 
@@ -162,6 +185,7 @@ export default function App() {
 
   // Storefront Data State
   const [productOverrides, setProductOverrides] = useState<Record<string, Partial<Product>>>({});
+  const [productsLoaded, setProductsLoaded] = useState(false);
   const [salesByKey, setSalesByKey] = useState<Record<string, number>>({});
   const [cloudVouchers, setCloudVouchers] = useState<Record<string, VoucherRecord>>({});
   const [deletedVoucherCodes, setDeletedVoucherCodes] = useState<string[]>([]);
@@ -294,11 +318,15 @@ export default function App() {
     return unsub;
   }, [showToast]);
 
-  const isEmailVerified = Boolean(user?.emailVerified && authRefreshSeq >= 0);
+  // Confirmed Phase 1 choice: Allow immediate customer access after Email/Password registration without blocking on email link verification.
+  // Note: bootstrapped email admin (traigautchin1983@gmail.com) strictly retains emailVerified == true check.
+  const isEmailVerified = Boolean(user && !authIsLocked && authRefreshSeq >= 0);
   const hasPasswordProvider = Boolean(
     user?.providerData?.some((p) => p.providerId === 'password'),
   );
-  const isAdmin = isUserAdmin(user);
+  const isAdmin = Boolean(isUserAdmin(user) || authIsAdmin);
+  const isStaff = Boolean(!isAdmin && authIsStaff);
+  const isStaffOrAdmin = Boolean(isAdmin || authIsStaffOrAdmin);
 
   useEffect(() => {
     if (authReady && !isAdmin && pageMode === 'admin') {
@@ -331,6 +359,8 @@ export default function App() {
             description: data.description ? String(data.description) : undefined,
             editionNote: data.editionNote ? String(data.editionNote) : undefined,
             active: data.active !== false,
+            isPublished: data.isPublished !== false,
+            createdBy: data.createdBy ? String(data.createdBy) : undefined,
             variants: Array.isArray(data.variants)
               ? (data.variants as ProductVariant[])
               : undefined,
@@ -338,8 +368,12 @@ export default function App() {
           };
         });
         setProductOverrides(next);
+        setProductsLoaded(true);
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, path),
+      (err) => {
+        setProductsLoaded(true);
+        handleFirestoreError(err, OperationType.LIST, path);
+      },
     );
     return unsub;
   }, []);
@@ -473,6 +507,8 @@ export default function App() {
         description: ov.description ?? base.description,
         editionNote: ov.editionNote ?? base.editionNote,
         active: ov.active ?? true,
+        isPublished: ov.isPublished ?? true,
+        createdBy: ov.createdBy,
         variants: applyLiveStock(base.id, rawVariants),
         specs: ov.specs && ov.specs.length > 0 ? ov.specs : base.specs,
       };
@@ -505,6 +541,8 @@ export default function App() {
           image: ov.image,
           editionNote: ov.editionNote || 'Mới mở bán',
           active: ov.active ?? true,
+          isPublished: ov.isPublished ?? true,
+          createdBy: ov.createdBy,
           featuredRank: 100 + idx,
           materials: ['Gốm sa thạch'],
           dimensions: ov.dimensions || 'Theo tiêu chuẩn xưởng',
@@ -527,7 +565,7 @@ export default function App() {
   }, [productOverrides, salesByKey]);
 
   const activeStoreProducts = useMemo(
-    () => allProducts.filter((p) => p.active !== false),
+    () => allProducts.filter((p) => p.active !== false && p.isPublished !== false),
     [allProducts],
   );
 
@@ -573,7 +611,6 @@ export default function App() {
     }
 
     const uid = user.uid;
-    const verified = Boolean(user.emailVerified);
     const userRef = doc(db, 'users', uid);
     const pendingKey = `${LS_PENDING_REG_PREFIX}${uid}`;
 
@@ -584,36 +621,26 @@ export default function App() {
       );
       const localWishlist = readLocalJson<string[]>(LS_WISHLIST_KEY, []);
 
-      if (!verified) {
-        setProfile({
-          uid,
-          displayName: (pendingReg?.displayName || user.displayName || 'Khách hàng HIÊN').slice(
-            0,
-            80,
-          ),
-          email: (user.email || '').slice(0, 160),
-          phone: (pendingReg?.phone || '').slice(0, 24),
-          defaultAddress: '',
-          defaultCity: '',
-          wishlist: localWishlist.slice(0, 50),
-        });
-        return;
-      }
-
       try {
         const snap = await getDoc(userRef);
         if (!snap.exists()) {
+          const cleanDisplay = (
+            pendingReg?.displayName ||
+            user.displayName ||
+            user.email?.split('@')[0] ||
+            'Khách hàng HIÊN'
+          ).slice(0, 80);
+          const initialRole = isUserAdmin(user) ? 'admin' : 'customer';
           const newProfile = {
             uid,
-            displayName: (
-              pendingReg?.displayName ||
-              user.displayName ||
-              'Khách hàng HIÊN'
-            ).slice(0, 80),
+            displayName: cleanDisplay,
+            fullName: cleanDisplay,
             email: (user.email || '').slice(0, 160),
             phone: (pendingReg?.phone || '').slice(0, 24),
             defaultAddress: '',
             defaultCity: '',
+            role: initialRole,
+            status: 'active' as const,
             wishlist: localWishlist.slice(0, 50),
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
@@ -623,10 +650,13 @@ export default function App() {
           setProfile({
             uid,
             displayName: newProfile.displayName,
+            fullName: newProfile.fullName,
             email: newProfile.email,
             phone: newProfile.phone,
             defaultAddress: '',
             defaultCity: '',
+            role: initialRole,
+            status: 'active',
             wishlist: newProfile.wishlist,
           });
           setWishlist(newProfile.wishlist);
@@ -638,8 +668,15 @@ export default function App() {
           const mergedWish = Array.from(new Set([...remoteWish, ...localWishlist])).slice(0, 50);
           const resolvedPhone = String(data.phone || pendingReg?.phone || '');
           const resolvedName = String(
-            data.displayName || pendingReg?.displayName || user.displayName || 'Khách hàng',
+            data.fullName || data.displayName || pendingReg?.displayName || user.displayName || 'Khách hàng',
           );
+          const rawRole = String(data.role || 'customer');
+          const resolvedRole = isUserAdmin(user)
+            ? 'admin'
+            : rawRole === 'admin' || rawRole === 'user' || rawRole === 'customer'
+              ? rawRole
+              : 'customer';
+          const resolvedStatus = data.status === 'locked' ? 'locked' : 'active';
           if (mergedWish.length !== remoteWish.length || (!data.phone && pendingReg?.phone)) {
             await updateDoc(userRef, {
               wishlist: mergedWish,
@@ -653,10 +690,13 @@ export default function App() {
           setProfile({
             uid,
             displayName: resolvedName,
+            fullName: resolvedName,
             email: String(data.email || user.email || ''),
             phone: resolvedPhone,
             defaultAddress: String(data.defaultAddress || ''),
             defaultCity: String(data.defaultCity || ''),
+            role: resolvedRole,
+            status: resolvedStatus,
             wishlist: mergedWish,
           });
           setWishlist(mergedWish);
@@ -696,7 +736,7 @@ export default function App() {
 
     void syncUser();
 
-    if (!verified) {
+    if (authIsLocked) {
       return;
     }
 
@@ -784,24 +824,24 @@ export default function App() {
       unsubCart();
       unsubOrders();
     };
-  }, [authReady, user, authRefreshSeq]);
+  }, [authReady, user, authRefreshSeq, authIsLocked]);
 
-  // Admin All-Orders & Inquiries Listeners
+  // Staff & Admin All-Orders Listener (needed for /staff/orders and /admin/orders)
   useEffect(() => {
-    if (!authReady || !isAdmin) {
+    if (!authReady || !isStaffOrAdmin) {
       setAdminOrders([]);
-      setInquiries([]);
       return;
     }
     const ordersPath = 'orders';
     const unsubOrders = onSnapshot(
-      query(collection(db, ordersPath), orderBy('createdAt', 'desc'), limit(60)),
+      query(collection(db, ordersPath), orderBy('createdAt', 'desc'), limit(100)),
       (snap) => {
         const list: OrderRecord[] = snap.docs.map((d) => {
           const data = d.data();
           return {
             id: d.id,
             userId: String(data.userId),
+            customerId: data.customerId ? String(data.customerId) : String(data.userId),
             orderCode: String(data.orderCode),
             customerName: String(data.customerName),
             customerPhone: String(data.customerPhone),
@@ -831,6 +871,7 @@ export default function App() {
             shippingFee: Number(data.shippingFee || 0),
             totalAmount: Number(data.totalAmount || 0),
             status: data.status as OrderStatus,
+            updatedBy: data.updatedBy ? String(data.updatedBy) : undefined,
             trackingCode: data.trackingCode ? String(data.trackingCode) : '',
             carrier: data.carrier ? String(data.carrier) : '',
             expectedDeliveryIso: data.expectedDeliveryIso
@@ -847,6 +888,15 @@ export default function App() {
       },
       (err) => handleFirestoreError(err, OperationType.LIST, ordersPath),
     );
+    return unsubOrders;
+  }, [authReady, isStaffOrAdmin]);
+
+  // Admin-Only Operational Listeners (Inquiries, Ledger, Shipping Events, Logs, CRM)
+  useEffect(() => {
+    if (!authReady || !isAdmin) {
+      setInquiries([]);
+      return;
+    }
 
     const inquiriesPath = 'inquiries';
     const unsubInq = onSnapshot(
@@ -969,7 +1019,6 @@ export default function App() {
     );
 
     return () => {
-      unsubOrders();
       unsubInq();
       unsubLedger();
       unsubShip();
@@ -1630,7 +1679,7 @@ export default function App() {
         id: logId,
         actorUid: user.uid,
         ...(user.email ? { actorEmail: user.email.slice(0, 160) } : {}),
-        actorRole: isAdmin ? 'ADMIN' : 'CUSTOMER',
+        actorRole: isAdmin ? 'ADMIN' : isStaff ? 'STAFF' : 'CUSTOMER',
         action: input.action,
         targetType: input.targetType,
         targetId: safeTargetId,
@@ -1638,7 +1687,7 @@ export default function App() {
         createdAt: serverTimestamp(),
       }).catch(() => undefined);
     },
-    [user, isEmailVerified, isAdmin],
+    [user, isEmailVerified, isAdmin, isStaff],
   );
 
   const persistPaymentLedgerRecord = useCallback(
@@ -1759,6 +1808,7 @@ export default function App() {
       try {
         await setDoc(doc(db, 'orders', orderId), {
           userId: user.uid,
+          customerId: user.uid,
           orderCode: payload.orderCode,
           customerName: payload.customerName,
           customerPhone: payload.customerPhone,
@@ -2439,6 +2489,7 @@ export default function App() {
     try {
       const updatePayload: Record<string, unknown> = {
         updatedAt: serverTimestamp(),
+        ...(user?.uid ? { updatedBy: user.uid } : {}),
       };
       if (patch.status !== undefined) updatePayload.status = patch.status;
       if (patch.carrier !== undefined) updatePayload.carrier = patch.carrier.slice(0, 64);
@@ -2549,10 +2600,10 @@ export default function App() {
     }
   };
 
-  const handleSaveProductOverride = async (prod: Product) => {
+  const handleSaveProductOverride = async (prod: Product, isNew = false) => {
     const path = `products/${prod.id}`;
     try {
-      await setDoc(doc(db, 'products', prod.id), {
+      const payload: Record<string, unknown> = {
         id: prod.id,
         sku: prod.sku.slice(0, 32),
         name: prod.name.slice(0, 120),
@@ -2571,27 +2622,106 @@ export default function App() {
         variants: prod.variants.slice(0, 10),
         specs: prod.specs.slice(0, 12),
         updatedAt: serverTimestamp(),
-      });
+      };
+      if (isAdmin || isNew) {
+        payload.isPublished = prod.isPublished !== false;
+      }
+      if (isNew && user?.uid) {
+        payload.createdBy = user.uid;
+        payload.createdAt = serverTimestamp();
+      }
+      await setDoc(doc(db, 'products', prod.id), payload, { merge: !isNew });
 
       // Reset soldCount counters so Admin's edited stock equals exact storefront stock
-      for (const v of prod.variants.slice(0, 10)) {
-        const saleKey = `${prod.id}__${v.id}`;
-        if ((salesByKey[saleKey] ?? 0) > 0) {
-          await updateDoc(doc(db, 'product_sales', saleKey), {
-            soldCount: 0,
-            updatedAt: serverTimestamp(),
-          }).catch(() => undefined);
+      if (isAdmin) {
+        for (const v of prod.variants.slice(0, 10)) {
+          const saleKey = `${prod.id}__${v.id}`;
+          if ((salesByKey[saleKey] ?? 0) > 0) {
+            await updateDoc(doc(db, 'product_sales', saleKey), {
+              soldCount: 0,
+              updatedAt: serverTimestamp(),
+            }).catch(() => undefined);
+          }
         }
       }
       void appendActivityLog({
         action: 'PRODUCT_SAVED',
         targetType: 'PRODUCT',
         targetId: prod.id,
-        summary: `Cập nhật sản phẩm "${prod.name}" (${prod.sku}) · ${formatVnd(prod.price)}`,
+        summary: `${isAdmin ? 'Admin' : 'Nhân viên'} lưu sản phẩm "${prod.name}" (${prod.sku}) · ${formatVnd(prod.price)}`,
       });
       showToast(`Đã lưu cập nhật "${prod.name}".`);
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, path);
+    }
+  };
+
+  const handleDeleteProduct = async (productId: string) => {
+    if (!isAdmin) {
+      showToast('Chỉ Quản trị viên mới có quyền xóa sản phẩm.');
+      return;
+    }
+    try {
+      await deleteDoc(doc(db, 'products', productId));
+      showToast('Đã xóa sản phẩm khỏi Cloud Firestore.');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `products/${productId}`);
+    }
+  };
+
+  const handleTogglePublishProduct = async (prod: Product) => {
+    if (!isAdmin) return;
+    const nextPublished = !(prod.isPublished !== false && prod.active !== false);
+    await handleSaveProductOverride(
+      { ...prod, isPublished: nextPublished, active: nextPublished },
+      false,
+    );
+  };
+
+  const handleSeedCatalogProducts = async (): Promise<number> => {
+    if (!isAdmin || !user) return 0;
+    const batch = writeBatch(db);
+    CATALOG_PRODUCTS.forEach((p) => {
+      batch.set(
+        doc(db, 'products', p.id),
+        {
+          id: p.id,
+          sku: p.sku.slice(0, 32),
+          name: p.name.slice(0, 120),
+          subtitle: (p.subtitle || '').slice(0, 200),
+          category: p.category,
+          price: p.price,
+          ...(p.compareAtPrice !== undefined ? { compareAtPrice: p.compareAtPrice } : {}),
+          ...(p.image ? { image: p.image.slice(0, 300) } : {}),
+          dimensions: p.dimensions.slice(0, 120),
+          leadTime: p.leadTime.slice(0, 100),
+          description: p.description.slice(0, 1000),
+          ...(p.editionNote ? { editionNote: p.editionNote.slice(0, 40) } : {}),
+          active: true,
+          isPublished: true,
+          createdBy: user.uid,
+          createdAt: serverTimestamp(),
+          variants: p.variants.slice(0, 10),
+          specs: p.specs.slice(0, 12),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true },
+      );
+    });
+    await batch.commit();
+    return CATALOG_PRODUCTS.length;
+  };
+
+  const handleDeleteOrder = async (orderId: string) => {
+    if (!isAdmin) {
+      showToast('Chỉ Quản trị viên mới có quyền xóa đơn hàng.');
+      return;
+    }
+    try {
+      await deleteDoc(doc(db, 'orders', orderId));
+      showToast('Đã xóa đơn hàng khỏi Firestore.');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `orders/${orderId}`);
     }
   };
 
@@ -3118,73 +3248,224 @@ export default function App() {
     setSortBy('featured');
   };
 
+  const isAdminConsoleRoute = location.pathname.startsWith('/admin/console') || pageMode === 'admin';
+  const showChatLauncher =
+    !location.pathname.startsWith('/admin') &&
+    !location.pathname.startsWith('/staff') &&
+    pageMode !== 'admin';
+
   return (
     <div id="top" className="min-h-screen flex flex-col bg-[#F4F4F1] text-[#141413]">
-      {/* Top Navigation Bar */}
+      {/* Dynamic Role-Aware Top Navigation Bar */}
       <Header
         cartCount={cartCount}
-        compareCount={compareIds.length}
         isSignedIn={Boolean(user)}
-        isAdmin={isAdmin}
-        isAdminView={pageMode === 'admin'}
-        onNavigateSection={(id) => {
-          setPageMode('store');
-          setTimeout(() => {
-            document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
-          }, 40);
-        }}
-        onOpenCompare={() => setCompareOpen(true)}
-        onOpenAdmin={() => {
-          if (!isAdmin) return;
-          setPageMode('admin');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        onOpenAccount={(tab = 'profile') => setAccountModal({ open: true, tab })}
+        role={isAdmin ? 'admin' : authRole}
+        isLocked={authIsLocked}
         onOpenCart={() => setCartOpen(true)}
+        onSignOut={() => void handleSignOut()}
       />
 
       <main className="flex-1">
-        {pageMode === 'admin' ? (
-          <AdminPage
-            isSignedIn={Boolean(user)}
-            isAdmin={isAdmin}
-            userEmail={user?.email || ''}
-            authError={authError}
-            products={allProducts}
-            orders={adminOrders}
-            reviews={cloudReviews}
-            vouchers={allVouchers}
-            inquiries={inquiries}
-            chats={adminChats}
-            paymentLedger={paymentLedger}
-            shippingEvents={shippingEvents}
-            activityLogs={activityLogs}
-            storeSettings={storeSettings}
-            customerNotes={customerNotes}
-            salesByKey={salesByKey}
-            onSignIn={() => void handleSignIn()}
-            onClearAuthError={() => setAuthError(null)}
-            onBackToStore={() => setPageMode('store')}
-            onGetAdminToken={handleGetAdminToken}
-            onUpdateOrder={handleAdminUpdateOrder}
-            onResolveAfterSales={handleAdminResolveAfterSales}
-            onConfirmOrderPayment={handleConfirmOrderPayment}
-            onAttachGhnShipment={handleAttachGhnShipment}
-            onSyncOrdersFromGhn={handleSyncOrdersFromGhn}
-            onSaveProductOverride={handleSaveProductOverride}
-            onDeleteReview={handleDeleteReview}
-            onSaveVoucher={handleSaveVoucher}
-            onDeleteVoucher={handleDeleteVoucher}
-            onUpdateInquiryStatus={handleUpdateInquiryStatus}
-            onDeleteInquiry={handleDeleteInquiry}
-            onMarkChatRead={handleMarkAdminChatRead}
-            onSendAdminReply={handleSendAdminChatReply}
-            onSaveStoreSettings={handleSaveStoreSettings}
-            onSaveCustomerNote={handleSaveCustomerNote}
-            onSyncServerDataToFirestore={handleSyncServerDataToFirestore}
-            onRecordDatabaseBackup={handleRecordDatabaseBackup}
+        <Routes>
+          <Route
+            path="/login"
+            element={<LoginPage onToast={showToast} />}
           />
-        ) : (
+          <Route
+            path="/register"
+            element={<RegisterPage onToast={showToast} />}
+          />
+          <Route
+            path="/403"
+            element={<ForbiddenPage />}
+          />
+          <Route
+            path="/explore"
+            element={
+              <ExplorePage
+                products={allProducts}
+                loading={!productsLoaded}
+                wishlistIds={wishlist}
+                compareIds={compareIds}
+                reviewStatsByProduct={reviewStatsByProduct}
+                onQuickAdd={(p, vid) => void handleAddToCart(p, vid, 1)}
+                onToggleWishlist={(pid) => void handleToggleWishlist(pid)}
+                onToggleCompare={handleToggleCompare}
+              />
+            }
+          />
+          <Route
+            path="/products"
+            element={
+              <ExplorePage
+                products={allProducts}
+                loading={!productsLoaded}
+                wishlistIds={wishlist}
+                compareIds={compareIds}
+                reviewStatsByProduct={reviewStatsByProduct}
+                onQuickAdd={(p, vid) => void handleAddToCart(p, vid, 1)}
+                onToggleWishlist={(pid) => void handleToggleWishlist(pid)}
+                onToggleCompare={handleToggleCompare}
+              />
+            }
+          />
+          <Route
+            path="/items/:id"
+            element={
+              <ItemDetailPage
+                products={allProducts}
+                reviews={allReviews}
+                wishlistIds={wishlist}
+                onAddToCart={(p, vid, qty, spec) => void handleAddToCart(p, vid, qty, spec)}
+                onBuyNow={(p, vid, qty, spec) => void handleBuyNow(p, vid, qty, spec)}
+                onToggleWishlist={(pid) => void handleToggleWishlist(pid)}
+              />
+            }
+          />
+          <Route
+            path="/checkout"
+            element={
+              <ProtectedRoute allowedRoles={['customer', 'user', 'admin']}>
+                <CheckoutPage
+                  products={activeStoreProducts}
+                  items={cart}
+                  vouchers={allVouchers}
+                  appliedVoucher={appliedVoucher}
+                  onPlaceOrder={handlePlaceOrder}
+                  onToast={showToast}
+                />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/booking"
+            element={
+              <ProtectedRoute allowedRoles={['customer', 'user', 'admin']}>
+                <CheckoutPage
+                  products={activeStoreProducts}
+                  items={cart}
+                  vouchers={allVouchers}
+                  appliedVoucher={appliedVoucher}
+                  onPlaceOrder={handlePlaceOrder}
+                  onToast={showToast}
+                />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/my-orders"
+            element={
+              <ProtectedRoute allowedRoles={['customer', 'user', 'admin']}>
+                <MyOrdersPage
+                  orders={displayedOrders}
+                  loading={false}
+                  onCancelOrder={handleCancelOrder}
+                  onOpenOrderSupportChat={(order) => {
+                    setChatPreselectedOrder(order);
+                    setChatOpen(true);
+                  }}
+                  onOpenAccountOrdersModal={() => setAccountModal({ open: true, tab: 'orders' })}
+                />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/profile"
+            element={
+              <ProtectedRoute allowedRoles={['customer', 'user', 'admin']}>
+                <ProfilePage onToast={showToast} />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/staff/*"
+            element={
+              <ProtectedRoute allowedRoles={['user', 'admin']}>
+                <StaffWorkspacePage
+                  products={allProducts}
+                  orders={adminOrders}
+                  ordersLoading={false}
+                  onSaveProduct={handleSaveProductOverride}
+                  onUpdateOrderStatus={(orderId, status) =>
+                    handleAdminUpdateOrder(orderId, { status })
+                  }
+                  onToast={showToast}
+                />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/console"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <AdminPage
+                  isSignedIn={Boolean(user)}
+                  isAdmin={isAdmin}
+                  userEmail={user?.email || ''}
+                  authError={authError}
+                  products={allProducts}
+                  orders={adminOrders}
+                  reviews={cloudReviews}
+                  vouchers={allVouchers}
+                  inquiries={inquiries}
+                  chats={adminChats}
+                  paymentLedger={paymentLedger}
+                  shippingEvents={shippingEvents}
+                  activityLogs={activityLogs}
+                  storeSettings={storeSettings}
+                  customerNotes={customerNotes}
+                  salesByKey={salesByKey}
+                  onSignIn={() => void handleSignIn()}
+                  onClearAuthError={() => setAuthError(null)}
+                  onBackToStore={() => navigate('/admin/dashboard')}
+                  onGetAdminToken={handleGetAdminToken}
+                  onUpdateOrder={handleAdminUpdateOrder}
+                  onResolveAfterSales={handleAdminResolveAfterSales}
+                  onConfirmOrderPayment={handleConfirmOrderPayment}
+                  onAttachGhnShipment={handleAttachGhnShipment}
+                  onSyncOrdersFromGhn={handleSyncOrdersFromGhn}
+                  onSaveProductOverride={(p) => handleSaveProductOverride(p, false)}
+                  onDeleteReview={handleDeleteReview}
+                  onSaveVoucher={handleSaveVoucher}
+                  onDeleteVoucher={handleDeleteVoucher}
+                  onUpdateInquiryStatus={handleUpdateInquiryStatus}
+                  onDeleteInquiry={handleDeleteInquiry}
+                  onMarkChatRead={handleMarkAdminChatRead}
+                  onSendAdminReply={handleSendAdminChatReply}
+                  onSaveStoreSettings={handleSaveStoreSettings}
+                  onSaveCustomerNote={handleSaveCustomerNote}
+                  onSyncServerDataToFirestore={handleSyncServerDataToFirestore}
+                  onRecordDatabaseBackup={handleRecordDatabaseBackup}
+                />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/*"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <AdminWorkspacePage
+                  products={allProducts}
+                  orders={adminOrders}
+                  ordersLoading={false}
+                  onSaveProduct={handleSaveProductOverride}
+                  onDeleteProduct={handleDeleteProduct}
+                  onTogglePublishProduct={handleTogglePublishProduct}
+                  onSeedCatalogProducts={handleSeedCatalogProducts}
+                  onUpdateOrderStatus={(orderId, status) =>
+                    handleAdminUpdateOrder(orderId, { status })
+                  }
+                  onDeleteOrder={handleDeleteOrder}
+                  onOpenLegacyAdminConsole={() => navigate('/admin/console')}
+                  onToast={showToast}
+                />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/"
+            element={
           <>
             {storeSettings.announcementEnabled && storeSettings.announcementText.trim() && (
               <div className="border-b border-[#DCDCD6] bg-[#141413] text-white">
@@ -3519,7 +3800,10 @@ export default function App() {
               </div>
             </section>
           </>
-        )}
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
       </main>
 
       {/* SECTION 4: Quiet Architectural Footer */}
@@ -3545,9 +3829,8 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     setPageMode('store');
-                    setTimeout(() => {
-                      document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
-                    }, 40);
+                    navigate('/explore');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
                   className="hover:text-[#141413] cursor-pointer"
                 >
@@ -3577,7 +3860,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => {
-                      setPageMode('admin');
+                      navigate('/admin/dashboard');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
                     className="hover:text-[#141413] cursor-pointer"
@@ -3789,7 +4072,7 @@ export default function App() {
       />
 
       {/* Floating Customer Support Chat Launcher */}
-      {pageMode !== 'admin' && (
+      {showChatLauncher && !isAdminConsoleRoute && (
         <button
           type="button"
           onClick={() => setChatOpen(true)}

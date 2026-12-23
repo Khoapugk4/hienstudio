@@ -715,7 +715,6 @@ export function AccountModal({
                           required
                           value={loginEmail}
                           onChange={(e) => setLoginEmail(e.target.value)}
-                          placeholder="email@cuaban.vn"
                           className="w-full h-10 px-3 border border-[#DCDCD6] text-sm focus:outline-none focus:border-[#141413]"
                         />
                       </div>
@@ -728,7 +727,6 @@ export function AccountModal({
                           required
                           value={loginPassword}
                           onChange={(e) => setLoginPassword(e.target.value)}
-                          placeholder="Nhập mật khẩu"
                           className="w-full h-10 px-3 border border-[#DCDCD6] text-sm focus:outline-none focus:border-[#141413]"
                         />
                       </div>
@@ -767,7 +765,6 @@ export function AccountModal({
                             value={regName}
                             onChange={(e) => setRegName(e.target.value)}
                             maxLength={80}
-                            placeholder="Nguyễn Văn A"
                             className="w-full h-10 px-3 border border-[#DCDCD6] text-sm focus:outline-none focus:border-[#141413]"
                           />
                         </div>
@@ -781,28 +778,26 @@ export function AccountModal({
                             value={regPhone}
                             onChange={(e) => setRegPhone(e.target.value)}
                             maxLength={24}
-                            placeholder="09xxxxxxxx"
                             className="w-full h-10 px-3 border border-[#DCDCD6] text-sm font-mono-tabular focus:outline-none focus:border-[#141413]"
                           />
                         </div>
                       </div>
                       <div>
                         <label className="block text-xs font-medium text-[#5A5A54] mb-1">
-                          Email * (Dùng để xác thực tài khoản)
+                          Email *
                         </label>
                         <input
                           type="email"
                           required
                           value={regEmail}
                           onChange={(e) => setRegEmail(e.target.value)}
-                          placeholder="email@cuaban.vn"
                           className="w-full h-10 px-3 border border-[#DCDCD6] text-sm focus:outline-none focus:border-[#141413]"
                         />
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         <div>
                           <label className="block text-xs font-medium text-[#5A5A54] mb-1">
-                            Mật khẩu * (tối thiểu 6 ký tự)
+                            Mật khẩu *
                           </label>
                           <input
                             type="password"
@@ -851,7 +846,6 @@ export function AccountModal({
                           required
                           value={resetEmail}
                           onChange={(e) => setResetEmail(e.target.value)}
-                          placeholder="email@cuaban.vn"
                           className="w-full h-10 px-3 border border-[#DCDCD6] text-sm focus:outline-none focus:border-[#141413]"
                         />
                       </div>
