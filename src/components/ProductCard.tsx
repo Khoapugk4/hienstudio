@@ -80,7 +80,7 @@ export function ProductCard({
       </div>
 
       {/* Card Body: Identical Field Order Across All Cards */}
-      <div className="p-5 flex-1 flex flex-col justify-between gap-4 min-w-0">
+      <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-4 min-w-0">
         <div className="min-w-0">
           <div className="flex items-center justify-between gap-2 text-xs text-[#64645E]">
             <span className="truncate min-w-0">
@@ -138,8 +138,8 @@ export function ProductCard({
             </span>
           </div>
 
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex flex-wrap items-baseline gap-2 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
               <span className="font-mono-tabular text-[15px] font-medium text-[#141413]">
                 {formatVnd(finalPrice)}
               </span>
@@ -153,7 +153,7 @@ export function ProductCard({
               type="button"
               onClick={() => activeVariant && onQuickAdd(product, activeVariant.id)}
               disabled={!activeVariant || activeVariant.stock === 0}
-              className="min-h-[40px] px-3.5 py-2 border border-[#141413] text-xs font-medium text-[#141413] hover:bg-[#141413] hover:text-white transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40"
+              className="min-h-[40px] px-3 sm:px-3.5 py-2 border border-[#141413] text-xs font-medium text-[#141413] hover:bg-[#141413] hover:text-white transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Thêm nhanh</span>

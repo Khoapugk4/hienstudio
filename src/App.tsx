@@ -3647,45 +3647,45 @@ export default function App() {
               </div>
             )}
             {/* SECTION 1: Editorial Storefront Hero */}
-            <section className="mx-auto max-w-[1320px] px-4 sm:px-8 pt-8 pb-10 sm:pt-10 sm:pb-14">
+            <section className="mx-auto max-w-[1320px] px-4 sm:px-8 pt-6 pb-8 sm:pt-10 sm:pb-14">
               <div className="grid grid-cols-1 lg:grid-cols-12 border border-[#DCDCD6] bg-white items-stretch">
-                <div className="lg:col-span-5 p-8 sm:p-11 flex flex-col justify-between gap-8 border-b lg:border-b-0 lg:border-r border-[#DCDCD6] min-w-0">
+                <div className="lg:col-span-5 p-5 sm:p-8 lg:p-11 flex flex-col justify-between gap-6 sm:gap-8 border-b lg:border-b-0 lg:border-r border-[#DCDCD6] min-w-0">
                   <div className="min-w-0">
                     <p className="text-xs font-medium tracking-wider text-[#5A5A54] break-words">
                       {storeSettings.heroEyebrow?.trim() || 'Sài Gòn & Gia Lâm'}
                     </p>
-                    <h1 className="mt-3 font-display text-[clamp(2.2rem,3.8vw,3.5rem)] font-semibold leading-[1.08] tracking-tight text-[#141413] text-balance break-words">
+                    <h1 className="mt-3 font-display text-[clamp(1.85rem,4vw,3.5rem)] font-semibold leading-[1.08] tracking-tight text-[#141413] text-balance break-words">
                       {storeSettings.heroTitle?.trim() || 'Ánh sáng, đất nung và cấu trúc tĩnh lặng.'}
                     </h1>
-                    <p className="mt-4 text-[15px] text-[#4A4A44] leading-relaxed max-w-md break-words whitespace-pre-line">
+                    <p className="mt-4 text-sm sm:text-[15px] text-[#4A4A44] leading-relaxed max-w-md break-words whitespace-pre-line">
                       {storeSettings.heroSubtitle?.trim() ||
                         'Đèn kiến trúc, gốm sa thạch nung khử và nội thất gỗ mộng rời chế tác thủ công tại xưởng.'}
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3">
                     <a
                       href="#catalog"
                       onClick={(e) => {
                         e.preventDefault();
                         document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
                       }}
-                      className="min-h-[44px] px-6 py-3 bg-[#141413] text-white text-sm font-medium hover:bg-[#1B43D6] transition-colors inline-flex items-center gap-2 whitespace-nowrap"
+                      className="min-h-[44px] px-5 sm:px-6 py-3 bg-[#141413] text-white text-sm font-medium hover:bg-[#1B43D6] transition-colors inline-flex items-center justify-center gap-2 text-center sm:whitespace-nowrap"
                     >
                       <span>{storeSettings.heroCtaText?.trim() || 'Khám phá bộ sưu tập'}</span>
-                      <ArrowRight className="w-4 h-4" />
+                      <ArrowRight className="w-4 h-4 shrink-0" />
                     </a>
                     <button
                       type="button"
                       onClick={() => handleOpenDetail(flagshipLamp)}
-                      className="min-h-[44px] px-5 py-3 border border-[#DCDCD6] bg-[#F4F4F1] text-sm font-medium text-[#141413] hover:border-[#141413] transition-colors cursor-pointer whitespace-nowrap"
+                      className="min-h-[44px] px-4 sm:px-5 py-3 border border-[#DCDCD6] bg-[#F4F4F1] text-sm font-medium text-[#141413] hover:border-[#141413] transition-colors cursor-pointer text-center sm:whitespace-nowrap"
                     >
                       Đèn Nori 01 · {formatVnd(flagshipLamp.price)}
                     </button>
                   </div>
                 </div>
 
-                <div className="lg:col-span-7 bg-[#EAEAE5] min-h-[280px] sm:min-h-[400px] overflow-hidden">
+                <div className="lg:col-span-7 bg-[#EAEAE5] aspect-[4/3] sm:aspect-[16/9] lg:aspect-auto lg:min-h-[420px] overflow-hidden">
                   <StorefrontHeroMedia
                     src={storeSettings.heroImage}
                     fallbackSrc="/src/assets/images/hero_atelier_lamp_1796780157551.jpg"
@@ -3693,7 +3693,7 @@ export default function App() {
                       storeSettings.heroTitle?.trim() ||
                       'Đèn Bàn Nếp Gấp Nori 01 trong không gian trưng bày đá vôi'
                     }
-                    className="w-full h-full object-cover aspect-[16/9]"
+                    className="w-full h-full object-cover"
                   />
                 </div>
               </div>
@@ -3753,7 +3753,7 @@ export default function App() {
 
               {/* Filter Toolbar: Category Tabs + Material + Price + Stock */}
               <div className="space-y-3">
-                <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Danh mục sản phẩm">
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar sm:flex-wrap sm:overflow-visible sm:pb-0" role="tablist" aria-label="Danh mục sản phẩm">
                   {dynamicCategories.map((category) => {
                     const active = selectedCategory === category;
                     return (
@@ -3778,13 +3778,13 @@ export default function App() {
                 <div
                   className={`${
                     showFiltersMobile ? 'flex' : 'hidden sm:flex'
-                  } flex-wrap items-center gap-3 pt-1`}
+                  } flex-wrap items-center gap-2.5 sm:gap-3 pt-1`}
                 >
                   <select
                     value={selectedMaterial}
                     onChange={(e) => setSelectedMaterial(e.target.value)}
                     aria-label="Lọc theo chất liệu"
-                    className="h-10 px-3 bg-white border border-[#DCDCD6] text-xs font-medium text-[#141413] cursor-pointer"
+                    className="w-full sm:w-auto h-10 px-3 bg-white border border-[#DCDCD6] text-xs font-medium text-[#141413] cursor-pointer"
                   >
                     {dynamicMaterials.map((mat) => (
                       <option key={mat} value={mat}>
@@ -3797,7 +3797,7 @@ export default function App() {
                     value={priceRange}
                     onChange={(e) => setPriceRange(e.target.value as PriceRangeKey)}
                     aria-label="Lọc theo mức giá"
-                    className="h-10 px-3 bg-white border border-[#DCDCD6] text-xs font-medium text-[#141413] cursor-pointer"
+                    className="w-full sm:w-auto h-10 px-3 bg-white border border-[#DCDCD6] text-xs font-medium text-[#141413] cursor-pointer"
                   >
                     <option value="all">Mức giá: Tất cả</option>
                     <option value="under3m">Dưới 3.000.000₫</option>
@@ -3805,7 +3805,7 @@ export default function App() {
                     <option value="over6m">Trên 6.000.000₫</option>
                   </select>
 
-                  <label className="h-10 px-3 bg-white border border-[#DCDCD6] text-xs font-medium text-[#141413] inline-flex items-center gap-2 cursor-pointer">
+                  <label className="w-full sm:w-auto h-10 px-3 bg-white border border-[#DCDCD6] text-xs font-medium text-[#141413] inline-flex items-center gap-2 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={inStockOnly}
@@ -3868,7 +3868,7 @@ export default function App() {
 
               {/* Product Grid */}
               {filteredProducts.length === 0 ? (
-                <div className="p-14 bg-white border border-[#DCDCD6] text-center space-y-3">
+                <div className="p-8 sm:p-14 bg-white border border-[#DCDCD6] text-center space-y-3">
                   <p className="font-display text-2xl text-[#141413]">
                     Không tìm thấy sản phẩm phù hợp
                   </p>
@@ -4075,7 +4075,7 @@ export default function App() {
                 setNewsletterDone(true);
                 setNewsletterEmail('');
               }}
-              className="flex gap-2"
+              className="flex flex-col sm:flex-row gap-2"
             >
               <input
                 type="email"
@@ -4083,11 +4083,11 @@ export default function App() {
                 value={newsletterEmail}
                 onChange={(e) => setNewsletterEmail(e.target.value)}
                 placeholder="email@cuaban.vn"
-                className="flex-1 h-10 px-3 bg-white border border-[#DCDCD6] text-xs focus:outline-none focus:border-[#141413]"
+                className="flex-1 min-w-0 h-10 px-3 bg-white border border-[#DCDCD6] text-xs focus:outline-none focus:border-[#141413]"
               />
               <button
                 type="submit"
-                className="h-10 px-4 bg-[#141413] text-white text-xs font-medium hover:bg-[#1B43D6] transition-colors cursor-pointer whitespace-nowrap"
+                className="h-10 px-4 bg-[#141413] text-white text-xs font-medium hover:bg-[#1B43D6] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 Đăng ký
               </button>

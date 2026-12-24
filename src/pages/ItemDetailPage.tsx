@@ -175,7 +175,7 @@ export function ItemDetailPage({
           />
         </div>
 
-        <div className="lg:col-span-5 bg-white border border-[#DCDCD6] p-6 sm:p-8 space-y-6 lg:sticky lg:top-24 min-w-0">
+        <div className="lg:col-span-5 bg-white border border-[#DCDCD6] p-4 sm:p-6 lg:p-8 space-y-6 lg:sticky lg:top-24 min-w-0">
           <div className="space-y-2 border-b border-[#E5E5DF] pb-5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono-tabular text-[#5A5A54]">
               <span className="break-words">{matchedProduct.category.toUpperCase()}</span>
@@ -185,7 +185,7 @@ export function ItemDetailPage({
               {matchedProduct.name}
             </h1>
             <p className="text-sm text-[#4A4A44] break-words">{matchedProduct.subtitle}</p>
-            <div className="pt-2 flex items-baseline gap-3">
+            <div className="pt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <span className="font-mono-tabular text-2xl font-semibold text-[#141413]">
                 {formatVnd(displayPrice)}
               </span>
@@ -232,8 +232,8 @@ export function ItemDetailPage({
             </div>
           )}
 
-          <div className="flex items-center gap-3">
-            <div className="inline-flex items-center border border-[#DCDCD6] h-11">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+            <div className="inline-flex items-center border border-[#DCDCD6] h-11 shrink-0">
               <button
                 type="button"
                 onClick={() => setQty((q) => Math.max(1, q - 1))}
@@ -241,7 +241,7 @@ export function ItemDetailPage({
               >
                 -
               </button>
-              <span className="w-10 text-center font-mono-tabular text-sm">{qty}</span>
+              <span className="w-9 sm:w-10 text-center font-mono-tabular text-sm">{qty}</span>
               <button
                 type="button"
                 onClick={() => setQty((q) => Math.min(Math.max(1, stock), q + 1))}
@@ -257,9 +257,9 @@ export function ItemDetailPage({
               onClick={() => {
                 if (activeVariant) onAddToCart(matchedProduct, activeVariant.id, qty);
               }}
-              className="flex-1 h-11 bg-[#141413] text-white text-sm font-medium hover:bg-[#1B43D6] disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
+              className="flex-1 min-w-[140px] h-11 px-3 sm:px-4 bg-[#141413] text-white text-sm font-medium hover:bg-[#1B43D6] disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
             >
-              <ShoppingBag className="w-4 h-4" />
+              <ShoppingBag className="w-4 h-4 shrink-0" />
               <span>Thêm vào giỏ</span>
             </button>
 
@@ -267,7 +267,7 @@ export function ItemDetailPage({
               type="button"
               aria-label="Lưu yêu thích"
               onClick={() => onToggleWishlist(matchedProduct.id)}
-              className={`w-11 h-11 border flex items-center justify-center transition-colors cursor-pointer ${
+              className={`w-11 h-11 shrink-0 border flex items-center justify-center transition-colors cursor-pointer ${
                 isWishlisted
                   ? 'border-[#DC2626] text-[#DC2626]'
                   : 'border-[#DCDCD6] text-[#4A4A44] hover:border-[#141413]'
@@ -315,8 +315,8 @@ export function ItemDetailPage({
           <div className="border-t border-[#DCDCD6] divide-y divide-[#E5E5DF] bg-white px-5">
             {matchedProduct.specs.map((spec) => (
               <div key={spec.label} className="py-3 flex justify-between gap-4 text-xs">
-                <span className="text-[#5A5A54]">{spec.label}</span>
-                <span className="font-medium text-[#141413] text-right">{spec.value}</span>
+                <span className="text-[#5A5A54] min-w-0 break-words">{spec.label}</span>
+                <span className="font-medium text-[#141413] text-right min-w-0 break-words">{spec.value}</span>
               </div>
             ))}
           </div>
@@ -333,8 +333,8 @@ export function ItemDetailPage({
           ) : (
             <div className="space-y-3">
               {productReviews.map((rev) => (
-                <div key={rev.id} className="bg-white border border-[#DCDCD6] p-5 space-y-2">
-                  <div className="flex items-center justify-between gap-2 text-xs">
+                <div key={rev.id} className="bg-white border border-[#DCDCD6] p-4 sm:p-5 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="font-semibold text-[#141413]">{rev.authorName}</span>
                     <span className="font-mono-tabular text-[#5A5A54]">
                       {rev.rating}/5 · {formatDateTime(rev.createdAtIso)}

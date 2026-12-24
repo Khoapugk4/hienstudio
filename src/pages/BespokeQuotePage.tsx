@@ -301,7 +301,7 @@ export function BespokeQuotePage({
         <button
           type="button"
           onClick={onOpenChat}
-          className="h-10 px-4 border border-[#141413] bg-white text-[#141413] text-xs font-medium hover:bg-[#141413] hover:text-white transition-colors inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+          className="w-full sm:w-auto h-10 px-4 border border-[#141413] bg-white text-[#141413] text-xs font-medium hover:bg-[#141413] hover:text-white transition-colors inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
         >
           <MessageSquare className="w-4 h-4" />
           <span>Trao đổi qua Chat</span>
@@ -310,7 +310,7 @@ export function BespokeQuotePage({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left: Request Form */}
-        <section className="lg:col-span-7 bg-white border border-[#DCDCD6] p-5 sm:p-7 space-y-5">
+        <section className="lg:col-span-7 bg-white border border-[#DCDCD6] p-4 sm:p-7 space-y-5">
           <div className="flex items-center gap-2 border-b border-[#E5E5DF] pb-3">
             <Ruler className="w-4 h-4 text-[#1B43D6]" />
             <h2 className="text-base font-semibold text-[#141413]">
@@ -484,7 +484,7 @@ export function BespokeQuotePage({
               <button
                 type="submit"
                 disabled={submitting || isLocked}
-                className="h-11 px-6 bg-[#141413] text-white text-xs font-medium hover:bg-[#1B43D6] disabled:opacity-50 transition-colors inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                className="w-full sm:w-auto h-11 px-6 bg-[#141413] text-white text-xs font-medium hover:bg-[#1B43D6] disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
               >
                 <Send className="w-4 h-4" />
                 <span>{submitting ? 'Đang gửi...' : 'Gửi yêu cầu báo giá'}</span>
@@ -495,7 +495,7 @@ export function BespokeQuotePage({
 
         {/* Right: Process + My Quotes */}
         <aside className="lg:col-span-5 space-y-6">
-          <div className="bg-[#141413] text-[#F4F4F1] p-6 space-y-4">
+          <div className="bg-[#141413] text-[#F4F4F1] p-5 sm:p-6 space-y-4">
             <h2 className="font-display text-2xl font-semibold text-white">
               Quy trình xưởng 3 bước
             </h2>
@@ -515,7 +515,7 @@ export function BespokeQuotePage({
             </ol>
           </div>
 
-          <div className="bg-white border border-[#DCDCD6] p-5 sm:p-6 space-y-4">
+          <div className="bg-white border border-[#DCDCD6] p-4 sm:p-6 space-y-4">
             <div className="flex items-center justify-between border-b border-[#E5E5DF] pb-3">
               <h2 className="text-sm font-semibold text-[#141413]">
                 Yêu cầu chế tác của tôi ({myQuotes.length})

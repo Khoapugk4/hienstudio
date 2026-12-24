@@ -303,11 +303,11 @@ export function OrderTrackingModal({
         backdropMouseDownRef.current = false;
       }}
     >
-      <div className="mx-auto max-w-2xl my-6 sm:my-14 bg-[#F4F4F1] border border-[#DCDCD6] shadow-2xl">
-        <div className="px-6 py-4 bg-white border-b border-[#DCDCD6] flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <PackageSearch className="w-5 h-5 text-[#1B43D6]" />
-            <h2 className="font-display text-2xl font-semibold text-[#141413]">
+      <div className="mx-auto max-w-2xl my-0 sm:my-14 bg-[#F4F4F1] border-x-0 sm:border-x border-y border-[#DCDCD6] shadow-2xl">
+        <div className="px-4 sm:px-6 py-3 sm:py-4 bg-white border-b border-[#DCDCD6] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+            <PackageSearch className="w-5 h-5 text-[#1B43D6] shrink-0" />
+            <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#141413] truncate">
               Tra cứu tiến độ đơn hàng
             </h2>
           </div>
@@ -315,13 +315,13 @@ export function OrderTrackingModal({
             type="button"
             onClick={onClose}
             aria-label="Đóng tra cứu"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center border border-[#DCDCD6] hover:border-[#141413] cursor-pointer"
+            className="min-h-[40px] min-w-[40px] shrink-0 flex items-center justify-center border border-[#DCDCD6] hover:border-[#141413] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-6 sm:p-8 bg-white space-y-6">
+        <div className="p-4 sm:p-8 bg-white space-y-6">
           <form onSubmit={handleLookup} className="grid grid-cols-1 sm:grid-cols-12 gap-3">
             <div className="sm:col-span-5">
               <label className="block text-xs font-medium text-[#5A5A54] mb-1">
@@ -367,7 +367,7 @@ export function OrderTrackingModal({
           )}
 
           {result && (
-            <div className="border border-[#141413] bg-[#F9F9F7] p-6 space-y-5">
+            <div className="border border-[#141413] bg-[#F9F9F7] p-4 sm:p-6 space-y-5">
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#DCDCD6] pb-4">
                 <div>
                   <p className="font-mono-tabular text-xs text-[#5A5A54]">
@@ -398,7 +398,7 @@ export function OrderTrackingModal({
                     </div>
                   )}
                 </div>
-                <div className="text-right">
+                <div className="text-left sm:text-right">
                   <span
                     className={`text-xs font-semibold ${
                       effectiveStatus === 'CANCELLED' ? 'text-red-700' : 'text-[#1B43D6]'
@@ -502,7 +502,7 @@ export function OrderTrackingModal({
                             .reverse()
                             .slice(0, 6)
                             .map((entry, idx) => (
-                              <div key={`${entry.status}-${idx}`} className="flex justify-between gap-3">
+                              <div key={`${entry.status}-${idx}`} className="flex flex-col sm:flex-row sm:justify-between gap-0.5 sm:gap-3">
                                 <span className="text-[#141413]">
                                   {GHN_STATUS_LABELS[entry.status || ''] ||
                                     entry.status ||

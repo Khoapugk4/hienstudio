@@ -34,12 +34,12 @@ function BlueprintSvg({
 
   if (code === 'ARCH-07') {
     return (
-      <div className="relative h-full w-full bg-[#ECECE7] p-6 flex flex-col justify-between overflow-hidden select-none transition-colors duration-200">
-        <div className="flex items-center justify-between gap-2 text-[11px] font-mono-tabular tracking-wider text-[#5A5A54]">
+      <div className="relative h-full w-full bg-[#ECECE7] p-3 sm:p-6 flex flex-col justify-between overflow-hidden select-none transition-colors duration-200">
+        <div className="flex items-center justify-between gap-2 text-[10px] sm:text-[11px] font-mono-tabular tracking-wider text-[#5A5A54]">
           <span className="truncate">BẢN VẼ KỸ THUẬT · TỶ LỆ 1:5</span>
           <span className="truncate">ARCH-07 / {variantTag}</span>
         </div>
-        <svg viewBox="0 0 320 220" className="w-full h-44 text-[#141413]" fill="none">
+        <svg viewBox="0 0 320 220" className="w-full h-32 sm:h-44 text-[#141413]" fill="none">
           <line x1="20" y1="30" x2="300" y2="30" stroke="#D2D2CA" strokeDasharray="3 3" />
           <line x1="20" y1="190" x2="300" y2="190" stroke="#D2D2CA" strokeDasharray="3 3" />
           <line
@@ -115,12 +115,12 @@ function BlueprintSvg({
   }
 
   return (
-    <div className="relative h-full w-full bg-[#ECECE7] p-6 flex flex-col justify-between overflow-hidden select-none transition-colors duration-200">
-      <div className="flex items-center justify-between gap-2 text-[11px] font-mono-tabular tracking-wider text-[#5A5A54]">
+    <div className="relative h-full w-full bg-[#ECECE7] p-3 sm:p-6 flex flex-col justify-between overflow-hidden select-none transition-colors duration-200">
+      <div className="flex items-center justify-between gap-2 text-[10px] sm:text-[11px] font-mono-tabular tracking-wider text-[#5A5A54]">
         <span className="truncate">BẢN VẼ KẾT CẤU · TỶ LỆ 1:10</span>
         <span className="truncate">ARCH-08 / {variantTag}</span>
       </div>
-      <svg viewBox="0 0 320 220" className="w-full h-44 text-[#141413]" fill="none">
+      <svg viewBox="0 0 320 220" className="w-full h-32 sm:h-44 text-[#141413]" fill="none">
         <line x1="20" y1="180" x2="300" y2="180" stroke="#C8C8C0" strokeWidth="1" />
         <polygon
           points="44,58 276,58 268,69 52,69"
@@ -243,7 +243,7 @@ export function StorefrontHeroMedia({
 
   if (!resolvedUrl) {
     return (
-      <div className="w-full h-full min-h-[280px] sm:min-h-[400px] bg-[#EAEAE5] flex items-center justify-center">
+      <div className="w-full h-full aspect-[4/3] sm:aspect-[16/9] bg-[#EAEAE5] flex items-center justify-center">
         <Loader2 className="w-6 h-6 animate-spin text-[#1B43D6]" />
       </div>
     );

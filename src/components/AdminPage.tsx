@@ -1163,34 +1163,34 @@ export function AdminPage({
       ) : (
         <>
           {/* 4-Column KPI Strip */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 border border-[#DCDCD6] bg-white divide-y lg:divide-y-0 sm:divide-x divide-[#DCDCD6]">
-            <div className="p-4 sm:p-5">
+          <div className="grid grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-4 border border-[#DCDCD6] bg-white divide-y lg:divide-y-0 min-[420px]:divide-x divide-[#DCDCD6]">
+            <div className="p-4 sm:p-5 min-w-0">
               <p className="text-xs text-[#5A5A54]">Doanh thu</p>
-              <p className="mt-1.5 font-mono-tabular text-2xl font-semibold text-[#141413]">
+              <p className="mt-1.5 font-mono-tabular text-lg sm:text-2xl font-semibold text-[#141413] break-words">
                 {formatVnd(kpis.totalRevenue)}
               </p>
             </div>
-            <div className="p-4 sm:p-5">
+            <div className="p-4 sm:p-5 min-w-0">
               <p className="text-xs text-[#5A5A54]">Đơn hàng</p>
-              <p className="mt-1.5 font-mono-tabular text-2xl font-semibold text-[#141413]">
+              <p className="mt-1.5 font-mono-tabular text-lg sm:text-2xl font-semibold text-[#141413]">
                 {kpis.totalOrders}
               </p>
               {kpis.pendingCount > 0 && (
                 <p className="mt-1 text-xs text-[#1B43D6]">{kpis.pendingCount} chờ xử lý</p>
               )}
             </div>
-            <div className="p-4 sm:p-5">
+            <div className="p-4 sm:p-5 min-w-0">
               <p className="text-xs text-[#5A5A54]">Tồn kho</p>
-              <p className="mt-1.5 font-mono-tabular text-2xl font-semibold text-[#141413]">
+              <p className="mt-1.5 font-mono-tabular text-lg sm:text-2xl font-semibold text-[#141413]">
                 {kpis.totalStock}
               </p>
               {kpis.lowStockVariants > 0 && (
                 <p className="mt-1 text-xs text-amber-700">{kpis.lowStockVariants} sắp hết (≤ 3)</p>
               )}
             </div>
-            <div className="p-4 sm:p-5">
+            <div className="p-4 sm:p-5 min-w-0">
               <p className="text-xs text-[#5A5A54]">Yêu cầu khách</p>
-              <p className="mt-1.5 font-mono-tabular text-2xl font-semibold text-[#141413]">
+              <p className="mt-1.5 font-mono-tabular text-lg sm:text-2xl font-semibold text-[#141413]">
                 {kpis.totalInquiries}
               </p>
               {kpis.newInquiries > 0 && (
@@ -1200,7 +1200,7 @@ export function AdminPage({
           </div>
 
           {/* Admin Section Tabs */}
-          <div className="flex flex-wrap items-center gap-2 border-b border-[#DCDCD6] pb-3">
+          <div className="flex flex-nowrap sm:flex-wrap items-center gap-2 border-b border-[#DCDCD6] pb-3 overflow-x-auto no-scrollbar">
             {(
               [
                 { id: 'analytics', label: 'Doanh thu' },
@@ -2838,7 +2838,7 @@ export function AdminPage({
       {/* Printable Invoice Modal */}
       {printOrder && (
         <div
-          className="fixed inset-0 z-50 bg-[#141413]/60 overflow-y-auto p-4 sm:p-10 print:bg-white print:p-0"
+          className="fixed inset-0 z-50 bg-[#141413]/60 overflow-y-auto p-0 sm:p-10 print:bg-white print:p-0"
           role="dialog"
           aria-modal="true"
           aria-label="Hóa đơn đơn hàng"
@@ -2852,7 +2852,7 @@ export function AdminPage({
             printBackdropMouseDownRef.current = false;
           }}
         >
-          <div className="mx-auto max-w-2xl bg-white border border-[#141413] p-8 space-y-6 print:border-0 print:max-w-none">
+          <div className="mx-auto max-w-2xl bg-white border-x-0 sm:border-x border-y border-[#141413] p-4 sm:p-8 space-y-6 print:border-0 print:max-w-none">
             <div className="flex items-start justify-between border-b border-[#141413] pb-4 print:hidden">
               <span className="text-xs font-medium text-[#5A5A54]">
                 Xem trước Hóa đơn đơn hàng

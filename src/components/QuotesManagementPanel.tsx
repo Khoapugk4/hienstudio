@@ -222,7 +222,7 @@ export function QuotesManagementPanel({
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-3 gap-3 sm:gap-4">
+      <div className="grid grid-cols-1 min-[420px]:grid-cols-3 gap-2.5 sm:gap-4">
         <div className="bg-white border border-[#DCDCD6] p-4 space-y-1">
           <p className="text-xs text-[#5A5A54]">Chờ tiếp nhận</p>
           <p className="font-mono-tabular text-xl sm:text-2xl font-semibold text-[#D97706]">
@@ -352,9 +352,9 @@ export function QuotesManagementPanel({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-0 sm:p-4"
         >
-          <div className="w-full max-w-lg bg-white border border-[#DCDCD6] max-h-[90vh] overflow-y-auto p-6 space-y-5">
+          <div className="w-full max-w-lg bg-white border-0 sm:border sm:border-[#DCDCD6] h-[100dvh] sm:h-auto sm:max-h-[90vh] overflow-y-auto p-4 sm:p-6 space-y-5">
             <div className="flex items-center justify-between border-b border-[#E5E5DF] pb-3">
               <div>
                 <p className="text-[11px] font-mono-tabular text-[#1B43D6] font-semibold">

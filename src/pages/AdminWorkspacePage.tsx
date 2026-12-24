@@ -410,11 +410,11 @@ export function AdminWorkspacePage({
       </aside>
 
       {/* Main Content */}
-      <div className="lg:col-span-9 xl:col-span-10 space-y-6">
+      <div className="lg:col-span-9 xl:col-span-10 space-y-6 min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#DCDCD6] pb-4">
-          <div>
-            <p className="text-xs font-mono-tabular text-[#5A5A54]">Admin / {pageTitle}</p>
-            <h1 className="font-display text-3xl font-semibold text-[#141413]">{pageTitle}</h1>
+          <div className="min-w-0">
+            <p className="text-xs font-mono-tabular text-[#5A5A54] truncate">Admin / {pageTitle}</p>
+            <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#141413] break-words">{pageTitle}</h1>
           </div>
           {activeTab === 'items' && (
             <div className="flex flex-wrap items-center gap-2">
@@ -903,7 +903,7 @@ export function AdminWorkspacePage({
           aria-modal="true"
           className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
         >
-          <div className="w-full max-w-sm bg-white border border-[#DCDCD6] p-6 space-y-5">
+          <div className="w-full max-w-sm bg-white border border-[#DCDCD6] p-4 sm:p-6 space-y-5">
             <div className="space-y-1.5">
               <h2 className="font-display text-2xl font-semibold text-[#141413]">
                 Xác nhận xóa

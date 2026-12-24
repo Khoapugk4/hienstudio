@@ -116,7 +116,7 @@ export function ExplorePage({
 
       {/* Category & Material Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Danh mục">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar w-full sm:w-auto sm:flex-wrap sm:overflow-visible sm:pb-0" role="tablist" aria-label="Danh mục">
           {dynamicCategories.map((cat) => {
             const active = category === cat;
             return (
@@ -169,7 +169,7 @@ export function ExplorePage({
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="p-14 bg-white border border-[#DCDCD6] text-center space-y-3">
+        <div className="p-8 sm:p-14 bg-white border border-[#DCDCD6] text-center space-y-3">
           <p className="font-display text-2xl text-[#141413]">
             Không tìm thấy sản phẩm phù hợp
           </p>

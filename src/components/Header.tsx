@@ -75,12 +75,12 @@ export function Header({
 
   return (
     <header className="sticky top-0 z-40 bg-[#F4F4F1]/95 backdrop-blur-sm border-b border-[#DCDCD6]">
-      <div className="mx-auto max-w-[1320px] px-4 sm:px-8 h-14 sm:h-16 flex items-center justify-between gap-4 sm:gap-6">
+      <div className="mx-auto max-w-[1320px] px-3 sm:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-6">
         {/* Zone 1: Brand Wordmark */}
         <Link
           to="/"
           onClick={() => setMobileMenuOpen(false)}
-          className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-[#141413] whitespace-nowrap shrink-0 max-w-[200px] sm:max-w-[280px] truncate focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1B43D6]"
+          className="font-display text-lg sm:text-2xl font-semibold tracking-tight text-[#141413] whitespace-nowrap min-w-0 max-w-[140px] min-[400px]:max-w-[190px] sm:max-w-[260px] lg:max-w-[280px] truncate focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1B43D6]"
         >
           {brandName?.trim() || 'HIÊN STUDIO'}
         </Link>
@@ -116,15 +116,16 @@ export function Header({
         </nav>
 
         {/* Zone 3: Notification Bell + Primary Action + Mobile/Tablet Menu Trigger */}
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
           {isSignedIn && !isLocked && <NotificationBell />}
           {showCartButton ? (
             <button
               type="button"
               onClick={onOpenCart}
-              className="min-h-[40px] px-3 sm:px-4 py-2 bg-[#141413] text-white text-xs sm:text-sm font-medium hover:bg-[#1B43D6] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B43D6]"
+              className="min-h-[40px] px-2.5 sm:px-4 py-2 bg-[#141413] text-white text-xs sm:text-sm font-medium hover:bg-[#1B43D6] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B43D6]"
             >
-              Giỏ hàng ({cartCount})
+              <span className="sm:hidden">Giỏ ({cartCount})</span>
+              <span className="hidden sm:inline">Giỏ hàng ({cartCount})</span>
             </button>
           ) : (
             <Link

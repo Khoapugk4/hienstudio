@@ -98,7 +98,7 @@ export function AdminStorefrontPanel({
   return (
     <form
       onSubmit={(e) => void handleSubmit(e)}
-      className="bg-white border border-[#DCDCD6] p-5 sm:p-8 space-y-6"
+      className="bg-white border border-[#DCDCD6] p-4 sm:p-8 space-y-6"
     >
       <div className="border-b border-[#E5E5DF] pb-4">
         <h2 className="font-display text-2xl font-semibold text-[#141413]">
@@ -233,18 +233,18 @@ export function AdminStorefrontPanel({
             )}
           </button>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-col sm:flex-row gap-2">
           <input
             value={heroImage}
             onChange={(e) => setHeroImage(e.target.value)}
             placeholder="https://..., /src/assets/..., hoặc video trực tiếp"
-            className="flex-1 h-10 px-3 border border-[#DCDCD6] text-xs"
+            className="flex-1 min-w-0 h-10 px-3 border border-[#DCDCD6] text-xs"
           />
           {heroImage && (
             <button
               type="button"
               onClick={() => setHeroImage('')}
-              className="h-10 px-3 border border-[#DCDCD6] text-xs hover:border-[#141413] cursor-pointer"
+              className="h-10 px-3 border border-[#DCDCD6] text-xs hover:border-[#141413] cursor-pointer whitespace-nowrap shrink-0"
             >
               Đặt lại mặc định
             </button>
@@ -266,7 +266,7 @@ export function AdminStorefrontPanel({
         <button
           type="submit"
           disabled={saving || uploading}
-          className="h-10 px-5 bg-[#141413] text-white text-xs font-medium hover:bg-[#1B43D6] disabled:opacity-50 inline-flex items-center gap-2 cursor-pointer"
+          className="w-full sm:w-auto h-10 px-5 bg-[#141413] text-white text-xs font-medium hover:bg-[#1B43D6] disabled:opacity-50 inline-flex items-center justify-center gap-2 cursor-pointer"
         >
           {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
           <span>{saving ? 'Đang lưu...' : 'Lưu giao diện cửa hàng'}</span>

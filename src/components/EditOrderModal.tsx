@@ -589,14 +589,14 @@ export function EditOrderModal({
         backdropMouseDownRef.current = false;
       }}
     >
-      <div className="mx-auto max-w-4xl my-4 sm:my-8 bg-[#F4F4F1] border border-[#141413] shadow-2xl">
+      <div className="mx-auto max-w-4xl my-0 sm:my-8 bg-[#F4F4F1] border-x-0 sm:border-x border-y border-[#141413] shadow-2xl">
         {/* Header */}
-        <div className="px-6 py-4 bg-white border-b border-[#DCDCD6] flex items-center justify-between gap-4">
-          <div>
-            <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#1B43D6]">
+        <div className="px-4 sm:px-6 py-3 sm:py-4 bg-white border-b border-[#DCDCD6] flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#1B43D6] truncate">
               ĐƠN CHỜ XÁC NHẬN · #{order.orderCode}
             </p>
-            <h2 className="font-display text-2xl font-semibold text-[#141413]">
+            <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#141413] truncate">
               Chỉnh sửa toàn bộ đơn hàng
             </h2>
           </div>
@@ -604,13 +604,13 @@ export function EditOrderModal({
             type="button"
             onClick={onClose}
             aria-label="Đóng chỉnh sửa"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center border border-[#DCDCD6] hover:border-[#141413] cursor-pointer"
+            className="min-h-[40px] min-w-[40px] shrink-0 flex items-center justify-center border border-[#DCDCD6] hover:border-[#141413] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="p-6 sm:p-8 space-y-7 bg-white">
+        <form onSubmit={(e) => void handleSubmit(e)} className="p-4 sm:p-8 space-y-6 sm:space-y-7 bg-white">
           <div className="p-3.5 bg-[#F4F4F1] border border-[#DCDCD6] text-xs text-[#3A3A35] flex items-start gap-2.5">
             <AlertCircle className="w-4 h-4 text-[#1B43D6] shrink-0 mt-0.5" />
             <span>
@@ -1008,19 +1008,19 @@ export function EditOrderModal({
                 <Tag className="w-3.5 h-3.5 text-[#1B43D6]" />
                 <span>3. Mã ưu đãi (Voucher)</span>
               </h3>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap sm:flex-nowrap gap-2">
                 <input
                   type="text"
                   maxLength={32}
                   value={voucherInput}
                   onChange={(e) => setVoucherInput(e.target.value.toUpperCase())}
                   placeholder="Nhập mã ưu đãi..."
-                  className="flex-1 h-10 px-3 border border-[#DCDCD6] text-xs font-mono-tabular uppercase focus:outline-none focus:border-[#141413]"
+                  className="flex-1 min-w-[160px] h-10 px-3 border border-[#DCDCD6] text-xs font-mono-tabular uppercase focus:outline-none focus:border-[#141413]"
                 />
                 <button
                   type="button"
                   onClick={() => handleApplyVoucher()}
-                  className="h-10 px-3.5 bg-[#141413] text-white text-xs font-medium hover:bg-[#1B43D6] cursor-pointer"
+                  className="h-10 px-3.5 bg-[#141413] text-white text-xs font-medium hover:bg-[#1B43D6] cursor-pointer whitespace-nowrap shrink-0"
                 >
                   Áp dụng
                 </button>
@@ -1159,7 +1159,7 @@ export function EditOrderModal({
               {paymentMethod === 'BANK_TRANSFER' && (
                 <div className="p-3.5 bg-[#F9F9F7] border border-[#1B43D6]/35 flex flex-col sm:flex-row items-center gap-4 text-xs">
                   <MiniVietQrPreview amount={totalAmount} purpose={`SEVQR ${order.orderCode}`} />
-                  <div className="space-y-1.5">
+                  <div className="space-y-1.5 min-w-0 text-center sm:text-left break-words">
                     <p className="font-semibold text-[#141413]">
                       Mã VietQR tự động cập nhật theo tổng mới
                     </p>

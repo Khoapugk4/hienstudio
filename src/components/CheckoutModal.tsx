@@ -121,8 +121,8 @@ function BankVietQrWidget({
   return (
     <div className="shrink-0 flex flex-col items-center">
       <div
-        className={`bg-white border border-[#DCDCD6] flex flex-col items-center ${
-          isLarge ? 'w-[264px] sm:w-[288px] p-4' : 'w-[216px] sm:w-[232px] p-3'
+        className={`bg-white border border-[#DCDCD6] flex flex-col items-center w-full ${
+          isLarge ? 'max-w-[264px] sm:max-w-[288px] p-3 sm:p-4' : 'max-w-[216px] sm:max-w-[232px] p-2.5 sm:p-3'
         }`}
         title={payload}
       >
@@ -132,7 +132,7 @@ function BankVietQrWidget({
         <svg
           viewBox={`0 0 ${viewBoxSize} ${viewBoxSize}`}
           className={`bg-white ${
-            isLarge ? 'w-[224px] h-[224px] sm:w-[248px] sm:h-[248px]' : 'w-[184px] h-[184px] sm:w-[200px] sm:h-[200px]'
+            isLarge ? 'w-[200px] h-[200px] sm:w-[248px] sm:h-[248px]' : 'w-[172px] h-[172px] sm:w-[200px] sm:h-[200px]'
           }`}
           aria-label={`Mã VietQR VietinBank ${USER_RECEIVING_INFO.accountNumber}`}
           shapeRendering="crispEdges"
@@ -651,11 +651,11 @@ export function CheckoutModal({
         backdropMouseDownRef.current = false;
       }}
     >
-      <div className="mx-auto max-w-[1000px] my-4 sm:my-10 bg-[#F4F4F1] border border-[#DCDCD6] shadow-2xl">
+      <div className="mx-auto max-w-[1000px] my-0 sm:my-10 bg-[#F4F4F1] border-x-0 sm:border-x border-y border-[#DCDCD6] shadow-2xl">
         {/* Top Bar */}
-        <div className="px-6 py-4 bg-white border-b border-[#DCDCD6] flex items-center justify-between gap-4">
-          <div className="flex items-center gap-6">
-            <h2 className="font-display text-2xl font-semibold text-[#141413]">
+        <div className="px-4 sm:px-6 py-3 sm:py-4 bg-white border-b border-[#DCDCD6] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-4 sm:gap-6 min-w-0">
+            <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#141413]">
               Thanh toán
             </h2>
             <div className="hidden sm:flex items-center gap-3 text-xs text-[#5A5A54]">
@@ -684,7 +684,7 @@ export function CheckoutModal({
 
         {/* Step 3: Confirmation Receipt + Real-Time SePay Verification */}
         {step === 3 && confirmedOrder ? (
-          <div className="p-6 sm:p-8 bg-white space-y-6">
+          <div className="p-4 sm:p-8 bg-white space-y-6">
             <div className="flex items-start gap-4 pb-5 border-b border-[#DCDCD6]">
               {isBankPaid ? (
                 <ShieldCheck className="w-7 h-7 text-emerald-700 shrink-0 mt-1" />
@@ -764,46 +764,46 @@ export function CheckoutModal({
                   />
                   <div className="w-full flex-1 space-y-3 text-xs">
                     <div className="bg-white border border-[#DCDCD6] divide-y divide-[#ECECE7]">
-                      <div className="px-4 py-2.5 flex items-center justify-between gap-3">
+                      <div className="px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                         <span className="text-[#5A5A54]">Ngân hàng</span>
                         <strong className="text-[#141413]">VietinBank</strong>
                       </div>
-                      <div className="px-4 py-2.5 flex items-center justify-between gap-3">
+                      <div className="px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                         <span className="text-[#5A5A54]">Chủ tài khoản</span>
-                        <strong className="text-[#141413]">{USER_RECEIVING_INFO.accountHolder}</strong>
+                        <strong className="text-[#141413] break-words text-right">{USER_RECEIVING_INFO.accountHolder}</strong>
                       </div>
-                      <div className="px-4 py-2.5 flex items-center justify-between gap-3">
+                      <div className="px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                         <span className="text-[#5A5A54]">Số tài khoản</span>
-                        <div className="flex items-center gap-2">
-                          <strong className="font-mono-tabular text-sm text-[#141413]">
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <strong className="font-mono-tabular text-sm text-[#141413] break-all">
                             {USER_RECEIVING_INFO.accountNumber}
                           </strong>
                           <button
                             type="button"
                             onClick={() => copyText('stk', USER_RECEIVING_INFO.accountNumber)}
-                            className="px-2 py-1 bg-[#F4F4F1] border border-[#DCDCD6] hover:border-[#141413] inline-flex items-center gap-1 cursor-pointer text-[11px]"
+                            className="px-2 py-1 bg-[#F4F4F1] border border-[#DCDCD6] hover:border-[#141413] inline-flex items-center gap-1 cursor-pointer text-[11px] shrink-0"
                           >
                             <Copy className="w-3 h-3" />
                             <span>{copiedField === 'stk' ? 'Đã chép' : 'Chép'}</span>
                           </button>
                         </div>
                       </div>
-                      <div className="px-4 py-2.5 flex items-center justify-between gap-3">
+                      <div className="px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                         <span className="text-[#5A5A54]">Số tiền</span>
                         <strong className="font-mono-tabular text-base text-[#141413]">
                           {formatVnd(confirmedOrder.totalAmount)}
                         </strong>
                       </div>
-                      <div className="px-4 py-2.5 flex items-center justify-between gap-3">
+                      <div className="px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                         <span className="text-[#5A5A54]">Nội dung CK</span>
-                        <div className="flex items-center gap-2">
-                          <strong className="font-mono-tabular text-sm text-[#1B43D6]">
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <strong className="font-mono-tabular text-sm text-[#1B43D6] break-all">
                             SEVQR {confirmedOrder.orderCode}
                           </strong>
                           <button
                             type="button"
                             onClick={() => copyText('memo', `SEVQR ${confirmedOrder.orderCode}`)}
-                            className="px-2 py-1 bg-[#F4F4F1] border border-[#DCDCD6] hover:border-[#141413] inline-flex items-center gap-1 cursor-pointer text-[11px]"
+                            className="px-2 py-1 bg-[#F4F4F1] border border-[#DCDCD6] hover:border-[#141413] inline-flex items-center gap-1 cursor-pointer text-[11px] shrink-0"
                           >
                             <Copy className="w-3 h-3" />
                             <span>{copiedField === 'memo' ? 'Đã chép' : 'Chép'}</span>
@@ -931,7 +931,7 @@ export function CheckoutModal({
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12">
             {/* Left Form */}
-            <div className="lg:col-span-7 p-6 sm:p-8 bg-white border-b lg:border-b-0 lg:border-r border-[#DCDCD6]">
+            <div className="lg:col-span-7 p-4 sm:p-8 bg-white border-b lg:border-b-0 lg:border-r border-[#DCDCD6] min-w-0">
               {!isSignedIn ? (
                 <div className="mb-5 p-3.5 border border-[#DCDCD6] bg-[#F4F4F1] flex flex-wrap items-center justify-between gap-3">
                   <p className="text-xs text-[#3A3A35]">
@@ -1356,7 +1356,7 @@ export function CheckoutModal({
             </div>
 
             {/* Right Order Summary */}
-            <div className="lg:col-span-5 p-6 sm:p-8 bg-[#F4F4F1] space-y-4">
+            <div className="lg:col-span-5 p-4 sm:p-8 bg-[#F4F4F1] space-y-4 min-w-0">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-[#5A5A54]">
                 Tóm tắt đơn hàng ({totalUnits} sản phẩm)
               </h3>

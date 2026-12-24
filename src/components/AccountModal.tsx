@@ -414,9 +414,9 @@ export function AccountModal({
         backdropMouseDownRef.current = false;
       }}
     >
-      <div className="mx-auto max-w-[1040px] my-4 sm:my-10 bg-[#F4F4F1] border border-[#DCDCD6] shadow-2xl">
+      <div className="mx-auto max-w-[1040px] my-0 sm:my-10 bg-[#F4F4F1] border-x-0 sm:border-x border-y border-[#DCDCD6] shadow-2xl">
         {/* Top Bar */}
-        <div className="px-6 py-4 bg-white border-b border-[#DCDCD6] flex flex-wrap items-center justify-between gap-4">
+        <div className="px-4 sm:px-6 py-3 sm:py-4 bg-white border-b border-[#DCDCD6] flex flex-wrap items-center justify-between gap-3 sm:gap-4">
           <div className="flex items-center gap-3">
             <User className="w-5 h-5 text-[#141413]" />
             <div>
@@ -475,11 +475,11 @@ export function AccountModal({
         </div>
 
         {/* Navigation Tabs */}
-        <div className="px-6 py-3 bg-[#ECECE7] border-b border-[#DCDCD6] flex flex-wrap gap-2">
+        <div className="px-4 sm:px-6 py-3 bg-[#ECECE7] border-b border-[#DCDCD6] flex flex-nowrap sm:flex-wrap gap-2 overflow-x-auto no-scrollbar">
           <button
             type="button"
             onClick={() => setTab('profile')}
-            className={`px-4 py-2 text-xs font-medium cursor-pointer transition-colors ${
+            className={`px-3.5 sm:px-4 py-2 text-xs font-medium cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
               tab === 'profile'
                 ? 'bg-[#141413] text-white'
                 : 'bg-white text-[#4A4A44] hover:text-[#141413]'
@@ -490,7 +490,7 @@ export function AccountModal({
           <button
             type="button"
             onClick={() => setTab('wishlist')}
-            className={`px-4 py-2 text-xs font-medium cursor-pointer transition-colors ${
+            className={`px-3.5 sm:px-4 py-2 text-xs font-medium cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
               tab === 'wishlist'
                 ? 'bg-[#141413] text-white'
                 : 'bg-white text-[#4A4A44] hover:text-[#141413]'
@@ -501,7 +501,7 @@ export function AccountModal({
           <button
             type="button"
             onClick={() => setTab('orders')}
-            className={`px-4 py-2 text-xs font-medium cursor-pointer transition-colors ${
+            className={`px-3.5 sm:px-4 py-2 text-xs font-medium cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
               tab === 'orders'
                 ? 'bg-[#141413] text-white'
                 : 'bg-white text-[#4A4A44] hover:text-[#141413]'
@@ -516,7 +516,7 @@ export function AccountModal({
                 onClose();
                 onOpenAdminPage();
               }}
-              className="px-4 py-2 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors bg-white text-[#1B43D6] border border-[#1B43D6]/30 hover:bg-[#1B43D6] hover:text-white"
+              className="px-3.5 sm:px-4 py-2 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors bg-white text-[#1B43D6] border border-[#1B43D6]/30 hover:bg-[#1B43D6] hover:text-white whitespace-nowrap shrink-0"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>Mở Trang Admin</span>
@@ -525,7 +525,7 @@ export function AccountModal({
         </div>
 
         {/* Tab Body */}
-        <div className="p-6 sm:p-8 bg-white min-h-[380px]">
+        <div className="p-4 sm:p-8 bg-white min-h-[380px]">
           {/* Email Verification Banner for unverified Email/Password accounts */}
           {isSignedIn && !isEmailVerified && (
             <div className="mb-6 p-5 border border-amber-500 bg-amber-50/75 space-y-3 text-xs text-[#141413]">
@@ -645,7 +645,7 @@ export function AccountModal({
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
                 <div className="lg:col-span-7 space-y-5">
                   {/* Switch between Login / Register / Reset */}
-                  <div className="flex border-b border-[#DCDCD6] gap-1">
+                  <div className="flex border-b border-[#DCDCD6] gap-1 overflow-x-auto no-scrollbar">
                     <button
                       type="button"
                       onClick={() => {
@@ -1146,7 +1146,7 @@ export function AccountModal({
                     return (
                       <div
                         key={order.id}
-                        className="border border-[#DCDCD6] p-5 bg-[#F9F9F7] space-y-4"
+                        className="border border-[#DCDCD6] p-4 sm:p-5 bg-[#F9F9F7] space-y-4"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E5E5DF]">
                           <div className="space-y-1">
@@ -1263,10 +1263,10 @@ export function AccountModal({
                               key={`${item.productId}-${item.variantId}-${idx}`}
                               className="py-2 flex justify-between gap-2"
                             >
-                              <span>
+                              <span className="min-w-0 break-words">
                                 {item.name} ({item.variantLabel}) × {item.quantity}
                               </span>
-                              <span className="font-mono-tabular">
+                              <span className="font-mono-tabular shrink-0">
                                 {formatVnd(item.unitPrice * item.quantity)}
                               </span>
                             </div>

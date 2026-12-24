@@ -216,9 +216,9 @@ export function AdminChatPanel({
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 border border-[#DCDCD6] bg-white min-h-[560px] max-h-[76vh]">
+    <div className="grid grid-cols-1 lg:grid-cols-12 border border-[#DCDCD6] bg-white min-h-[520px] lg:max-h-[76vh]">
       {/* Left Thread List */}
-      <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[#DCDCD6] flex flex-col min-h-[220px] max-h-[76vh]">
+      <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[#DCDCD6] flex flex-col max-h-[260px] lg:max-h-[76vh]">
         <div className="p-3 border-b border-[#DCDCD6] bg-[#F9F9F7]">
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-[#5A5A54] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -459,7 +459,7 @@ export function AdminChatPanel({
                 </p>
               )}
 
-              <div className="flex items-end gap-2">
+              <div className="flex items-end gap-1.5 sm:gap-2">
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -478,10 +478,10 @@ export function AdminChatPanel({
                   disabled={sending}
                   onClick={() => fileInputRef.current?.click()}
                   title="Gửi ảnh hoặc video cho khách hàng (không giới hạn)"
-                  className="h-10 px-3 border border-[#DCDCD6] bg-[#F9F9F7] text-[#141413] hover:border-[#141413] inline-flex items-center gap-1.5 text-xs cursor-pointer shrink-0 disabled:opacity-50"
+                  className="h-10 px-2.5 sm:px-3 border border-[#DCDCD6] bg-[#F9F9F7] text-[#141413] hover:border-[#141413] inline-flex items-center gap-1.5 text-xs cursor-pointer shrink-0 disabled:opacity-50"
                 >
                   <ImagePlus className="w-4 h-4" />
-                  <span>Ảnh / Video</span>
+                  <span className="hidden sm:inline">Ảnh / Video</span>
                 </button>
                 <textarea
                   rows={1}
@@ -501,19 +501,19 @@ export function AdminChatPanel({
                     }
                   }}
                   placeholder="Phản hồi khách hàng hoặc kéo thả ảnh/video..."
-                  className="flex-1 min-h-[40px] max-h-28 px-3 py-2 border border-[#DCDCD6] text-sm focus:outline-none focus:border-[#141413] resize-none"
+                  className="flex-1 min-w-0 min-h-[40px] max-h-28 px-2.5 sm:px-3 py-2 border border-[#DCDCD6] text-sm focus:outline-none focus:border-[#141413] resize-none"
                 />
                 <button
                   type="submit"
                   disabled={sending || (!replyText.trim() && queuedFiles.length === 0)}
-                  className="h-10 px-4 bg-[#1B43D6] text-white text-xs font-medium hover:bg-[#141413] transition-colors inline-flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+                  className="h-10 px-3 sm:px-4 bg-[#1B43D6] text-white text-xs font-medium hover:bg-[#141413] transition-colors inline-flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   {sending ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
                     <Send className="w-4 h-4" />
                   )}
-                  <span>{sending ? 'Đang gửi' : 'Gửi'}</span>
+                  <span className="hidden sm:inline">{sending ? 'Đang gửi' : 'Gửi'}</span>
                 </button>
               </div>
             </form>

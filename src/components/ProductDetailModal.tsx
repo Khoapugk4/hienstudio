@@ -205,15 +205,15 @@ export function ProductDetailModal({
         backdropMouseDownRef.current = false;
       }}
     >
-      <div className="mx-auto max-w-[1200px] my-4 sm:my-10 bg-[#F4F4F1] border border-[#DCDCD6] shadow-2xl">
+      <div className="mx-auto max-w-[1200px] my-0 sm:my-10 bg-[#F4F4F1] border-x-0 sm:border-x border-y border-[#DCDCD6] shadow-2xl">
         {/* Top Modal Bar */}
-        <div className="px-6 py-4 border-b border-[#DCDCD6] bg-white flex items-center justify-between gap-4 sticky top-0 z-10">
-          <div className="flex items-center gap-2 text-xs text-[#5A5A54]">
-            <span className="font-mono-tabular">{product.sku}</span>
+        <div className="px-4 sm:px-6 py-3 sm:py-4 border-b border-[#DCDCD6] bg-white flex items-center justify-between gap-3 sticky top-0 z-10">
+          <div className="flex items-center gap-1.5 sm:gap-2 text-xs text-[#5A5A54] min-w-0 flex-1 overflow-hidden">
+            <span className="font-mono-tabular shrink-0">{product.sku}</span>
+            <span aria-hidden="true" className="hidden sm:inline">/</span>
+            <span className="hidden sm:inline shrink-0">{product.category}</span>
             <span aria-hidden="true">/</span>
-            <span>{product.category}</span>
-            <span aria-hidden="true">/</span>
-            <span className="text-[#141413] font-medium truncate max-w-[220px] sm:max-w-none">
+            <span className="text-[#141413] font-medium truncate min-w-0">
               {product.name}
             </span>
           </div>
@@ -221,7 +221,7 @@ export function ProductDetailModal({
             type="button"
             onClick={onClose}
             aria-label="Đóng chi tiết sản phẩm"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center border border-[#DCDCD6] hover:border-[#141413] text-[#141413] cursor-pointer"
+            className="min-h-[40px] min-w-[40px] shrink-0 flex items-center justify-center border border-[#DCDCD6] hover:border-[#141413] text-[#141413] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -230,7 +230,7 @@ export function ProductDetailModal({
         {/* Contiguous Purchase Module: Sticky Left Gallery + Right Purchase Info */}
         <div className="grid grid-cols-1 lg:grid-cols-12 border-b border-[#DCDCD6]">
           {/* Left Visual Column */}
-          <div className="lg:col-span-7 bg-white p-6 sm:p-8 border-b lg:border-b-0 lg:border-r border-[#DCDCD6]">
+          <div className="lg:col-span-7 bg-white p-4 sm:p-6 lg:p-8 border-b lg:border-b-0 lg:border-r border-[#DCDCD6] min-w-0">
             <ProductGallery
               product={product}
               activeVariant={activeVariant}
@@ -248,7 +248,7 @@ export function ProductDetailModal({
 
             {/* Detail Tabs: Specs / Craft / Care */}
             <div className="mt-8 border-t border-[#E5E5DF] pt-6">
-              <div className="flex items-center gap-2 border-b border-[#E5E5DF] pb-3">
+              <div className="flex items-center gap-2 border-b border-[#E5E5DF] pb-3 overflow-x-auto no-scrollbar">
                 {(
                   [
                     { key: 'specs', label: 'Thông số kỹ thuật' },
@@ -260,7 +260,7 @@ export function ProductDetailModal({
                     key={tab.key}
                     type="button"
                     onClick={() => setActiveTab(tab.key)}
-                    className={`px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`px-3 sm:px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       activeTab === tab.key
                         ? 'bg-[#141413] text-white'
                         : 'text-[#5A5A54] hover:text-[#141413]'
@@ -274,19 +274,19 @@ export function ProductDetailModal({
               {activeTab === 'specs' && (
                 <dl className="mt-4 divide-y divide-[#ECECE7]">
                   <div className="py-2.5 flex justify-between gap-4 text-sm">
-                    <dt className="text-[#5A5A54]">Kích thước tổng thể</dt>
-                    <dd className="font-mono-tabular text-[#141413] text-right">
+                    <dt className="text-[#5A5A54] shrink-0">Kích thước tổng thể</dt>
+                    <dd className="font-mono-tabular text-[#141413] text-right min-w-0 break-words">
                       {product.dimensions}
                     </dd>
                   </div>
                   <div className="py-2.5 flex justify-between gap-4 text-sm">
-                    <dt className="text-[#5A5A54]">Khối lượng tịnh</dt>
-                    <dd className="font-mono-tabular text-[#141413] text-right">{product.weight}</dd>
+                    <dt className="text-[#5A5A54] shrink-0">Khối lượng tịnh</dt>
+                    <dd className="font-mono-tabular text-[#141413] text-right min-w-0 break-words">{product.weight}</dd>
                   </div>
                   {product.specs.map((spec) => (
                     <div key={spec.label} className="py-2.5 flex justify-between gap-4 text-sm">
-                      <dt className="text-[#5A5A54]">{spec.label}</dt>
-                      <dd className="text-[#141413] text-right font-medium">{spec.value}</dd>
+                      <dt className="text-[#5A5A54] min-w-0 break-words">{spec.label}</dt>
+                      <dd className="text-[#141413] text-right font-medium min-w-0 break-words">{spec.value}</dd>
                     </div>
                   ))}
                 </dl>
@@ -313,7 +313,7 @@ export function ProductDetailModal({
           </div>
 
           {/* Right Contiguous Purchase Module */}
-          <div className="lg:col-span-5 p-6 sm:p-8 flex flex-col justify-between bg-[#F4F4F1]">
+          <div className="lg:col-span-5 p-4 sm:p-6 lg:p-8 flex flex-col justify-between bg-[#F4F4F1] min-w-0">
             <div>
               <div className="flex items-center gap-2 text-xs text-[#5A5A54]">
                 <span>{product.category}</span>
@@ -331,7 +331,7 @@ export function ProductDetailModal({
               </p>
 
               {/* Price Block */}
-              <div className="mt-6 pb-6 border-b border-[#DCDCD6] flex items-baseline gap-3">
+              <div className="mt-6 pb-6 border-b border-[#DCDCD6] flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <span className="font-mono-tabular text-2xl font-medium text-[#141413]">
                   {formatVnd(unitPrice)}
                 </span>
@@ -353,9 +353,9 @@ export function ProductDetailModal({
 
               {/* Variant Selector */}
               <div className="mt-5">
-                <div className="flex items-center justify-between text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
                   <span className="font-medium text-[#141413]">Phiên bản hoàn thiện</span>
-                  <span className="text-[#5A5A54]">{activeVariant.material}</span>
+                  <span className="text-[#5A5A54] break-words">{activeVariant.material}</span>
                 </div>
                 <div className="mt-2.5 grid grid-cols-1 gap-2">
                   {product.variants.map((variant) => {
@@ -365,29 +365,29 @@ export function ProductDetailModal({
                         key={variant.id}
                         type="button"
                         onClick={() => setSelectedVariantId(variant.id)}
-                        className={`p-3 border text-left flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                        className={`p-3 border text-left flex items-center justify-between gap-3 transition-colors cursor-pointer min-w-0 ${
                           selected
                             ? 'bg-white border-[#141413]'
                             : 'bg-[#ECECE7] border-[#DCDCD6] hover:border-[#8A8A82]'
                         }`}
                       >
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
                           <span
                             className="w-5 h-5 border border-[#B0B0A8] shrink-0"
                             style={{ backgroundColor: variant.swatchHex }}
                           />
-                          <div>
-                            <p className="text-sm font-medium text-[#141413]">{variant.label}</p>
-                            <p className="text-xs text-[#5A5A54]">{variant.material}</p>
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-[#141413] break-words">{variant.label}</p>
+                            <p className="text-xs text-[#5A5A54] break-words">{variant.material}</p>
                           </div>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono-tabular text-xs text-[#141413]">
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="font-mono-tabular text-xs text-[#141413] whitespace-nowrap">
                             {variant.priceDelta === 0
                               ? 'Tiêu chuẩn'
                               : `${variant.priceDelta > 0 ? '+' : ''}${formatVnd(variant.priceDelta)}`}
                           </span>
-                          {selected && <Check className="w-4 h-4 text-[#1B43D6]" />}
+                          {selected && <Check className="w-4 h-4 text-[#1B43D6] shrink-0" />}
                         </div>
                       </button>
                     );
@@ -401,7 +401,7 @@ export function ProductDetailModal({
                   Tùy chỉnh chi tiết tại xưởng (Miễn phí)
                 </p>
                 {isLighting && (
-                  <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                     <div>
                       <span className="block text-[11px] text-[#5A5A54] mb-1">Nhiệt độ màu</span>
                       <div className="flex border border-[#DCDCD6]">
@@ -466,18 +466,18 @@ export function ProductDetailModal({
                       Đã đăng ký. Xưởng sẽ gửi email ngay khi phiên bản {activeVariant.label} có hàng trở lại.
                     </p>
                   ) : (
-                    <div className="flex gap-2">
+                    <div className="flex flex-col sm:flex-row gap-2">
                       <input
                         type="email"
                         required
                         value={restockEmail}
                         onChange={(e) => setRestockEmail(e.target.value)}
                         placeholder="Email nhận thông báo..."
-                        className="flex-1 h-9 px-3 border border-[#DCDCD6] text-xs"
+                        className="flex-1 min-w-0 h-9 px-3 border border-[#DCDCD6] text-xs"
                       />
                       <button
                         type="submit"
-                        className="h-9 px-3.5 bg-[#1B43D6] text-white text-xs font-medium cursor-pointer whitespace-nowrap"
+                        className="h-9 px-3.5 bg-[#1B43D6] text-white text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
                       >
                         Báo tôi
                       </button>
@@ -486,8 +486,8 @@ export function ProductDetailModal({
                 </form>
               ) : (
                 <div className="mt-5 space-y-3">
-                  <div className="flex items-center gap-3">
-                    <div className="flex items-center border border-[#141413] bg-white h-11">
+                  <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+                    <div className="flex items-center border border-[#141413] bg-white h-11 shrink-0">
                       <button
                         type="button"
                         aria-label="Giảm số lượng"
@@ -516,7 +516,7 @@ export function ProductDetailModal({
                       onClick={() =>
                         onAddToCart(product, activeVariant.id, quantity, buildCustomSpec())
                       }
-                      className="flex-1 h-11 px-5 bg-[#141413] text-white text-sm font-medium hover:bg-[#1B43D6] transition-colors cursor-pointer whitespace-nowrap"
+                      className="flex-1 min-w-[160px] h-11 px-4 sm:px-5 bg-[#141413] text-white text-sm font-medium hover:bg-[#1B43D6] transition-colors cursor-pointer whitespace-nowrap"
                     >
                       Thêm vào giỏ hàng
                     </button>
@@ -538,26 +538,26 @@ export function ProductDetailModal({
                 <button
                   type="button"
                   onClick={() => onToggleWishlist(product.id)}
-                  className={`h-10 px-3 border text-xs font-medium inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+                  className={`h-10 px-2 sm:px-3 border text-[11px] sm:text-xs font-medium inline-flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer transition-colors ${
                     isWishlisted
                       ? 'bg-[#141413] border-[#141413] text-white'
                       : 'bg-white border-[#DCDCD6] text-[#141413] hover:border-[#141413]'
                   }`}
                 >
-                  <Heart className={`w-3.5 h-3.5 ${isWishlisted ? 'fill-current' : ''}`} />
-                  <span>{isWishlisted ? 'Đã lưu yêu thích' : 'Lưu yêu thích'}</span>
+                  <Heart className={`w-3.5 h-3.5 shrink-0 ${isWishlisted ? 'fill-current' : ''}`} />
+                  <span className="truncate">{isWishlisted ? 'Đã lưu yêu thích' : 'Lưu yêu thích'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onToggleCompare(product.id)}
-                  className={`h-10 px-3 border text-xs font-medium inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+                  className={`h-10 px-2 sm:px-3 border text-[11px] sm:text-xs font-medium inline-flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer transition-colors ${
                     isCompared
                       ? 'bg-[#1B43D6] border-[#1B43D6] text-white'
                       : 'bg-white border-[#DCDCD6] text-[#141413] hover:border-[#141413]'
                   }`}
                 >
-                  <GitCompare className="w-3.5 h-3.5" />
-                  <span>{isCompared ? 'Đang so sánh' : 'So sánh mẫu'}</span>
+                  <GitCompare className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{isCompared ? 'Đang so sánh' : 'So sánh mẫu'}</span>
                 </button>
               </div>
             </div>
@@ -571,20 +571,20 @@ export function ProductDetailModal({
 
         {/* Companion Pairings */}
         {relatedProducts.length > 0 && (
-          <div className="px-6 sm:px-8 py-5 bg-[#ECECE7] border-b border-[#DCDCD6] flex flex-wrap items-center justify-between gap-4">
+          <div className="px-4 sm:px-8 py-5 bg-[#ECECE7] border-b border-[#DCDCD6] flex flex-wrap items-center justify-between gap-3 sm:gap-4">
             <span className="text-xs font-semibold text-[#141413]">
               Thường được phối hợp cùng:
             </span>
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap gap-2 sm:gap-3">
               {relatedProducts.map((rel) => (
                 <button
                   key={rel.id}
                   type="button"
                   onClick={() => onSelectRelated(rel)}
-                  className="px-3.5 py-2 bg-white border border-[#DCDCD6] hover:border-[#141413] text-xs flex items-center gap-3 cursor-pointer"
+                  className="px-3 sm:px-3.5 py-2 bg-white border border-[#DCDCD6] hover:border-[#141413] text-xs flex flex-wrap items-center gap-x-3 gap-y-1 max-w-full cursor-pointer"
                 >
-                  <span className="font-medium text-[#141413]">{rel.name}</span>
-                  <span className="font-mono-tabular text-[#1B43D6]">{formatVnd(rel.price)}</span>
+                  <span className="font-medium text-[#141413] break-words text-left">{rel.name}</span>
+                  <span className="font-mono-tabular text-[#1B43D6] shrink-0">{formatVnd(rel.price)}</span>
                 </button>
               ))}
             </div>
@@ -592,7 +592,7 @@ export function ProductDetailModal({
         )}
 
         {/* Customer Reviews & Write Review */}
-        <div className="p-6 sm:p-8 bg-white grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <div className="p-4 sm:p-8 bg-white grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8">
           <div className="lg:col-span-5 space-y-6">
             <div>
               <h3 className="font-display text-2xl font-semibold text-[#141413]">

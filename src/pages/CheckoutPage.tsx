@@ -170,7 +170,7 @@ export function CheckoutPage({
   if (placedOrder) {
     return (
       <div className="mx-auto max-w-[720px] px-4 sm:px-8 py-16">
-        <div className="bg-white border border-[#DCDCD6] p-8 sm:p-10 text-center space-y-6">
+        <div className="bg-white border border-[#DCDCD6] p-5 sm:p-10 text-center space-y-6">
           <CheckCircle2 className="w-12 h-12 text-[#16A34A] mx-auto" />
           <div className="space-y-2">
             <p className="font-mono-tabular text-xs font-semibold text-[#16A34A]">
@@ -231,7 +231,7 @@ export function CheckoutPage({
 
   return (
     <div className="mx-auto max-w-[1160px] px-4 sm:px-8 py-10 space-y-8">
-      <div className="flex items-center justify-between border-b border-[#DCDCD6] pb-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCDCD6] pb-5">
         <div>
           <p className="text-xs font-mono-tabular uppercase text-[#5A5A54]">
             HIÊN STUDIO · Thanh toán
@@ -375,13 +375,13 @@ export function CheckoutPage({
           <div className="divide-y divide-[#E5E5DF] border-t border-b border-[#E5E5DF]">
             {lineItems.map((item) => (
               <div key={`${item.productId}_${item.variantId}`} className="py-3 flex justify-between gap-3 text-xs">
-                <div>
-                  <p className="font-medium text-[#141413]">{item.name}</p>
-                  <p className="text-[#5A5A54]">
+                <div className="min-w-0">
+                  <p className="font-medium text-[#141413] break-words">{item.name}</p>
+                  <p className="text-[#5A5A54] break-words">
                     {item.variantLabel} × {item.quantity}
                   </p>
                 </div>
-                <span className="font-mono-tabular font-medium text-[#141413] whitespace-nowrap">
+                <span className="font-mono-tabular font-medium text-[#141413] whitespace-nowrap shrink-0">
                   {formatVnd(item.unitPrice * item.quantity)}
                 </span>
               </div>

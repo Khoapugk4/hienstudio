@@ -89,7 +89,7 @@ export function ProfilePage({ onToast }: ProfilePageProps) {
 
       <form
         onSubmit={(e) => void handleSave(e)}
-        className="bg-white border border-[#DCDCD6] p-6 sm:p-8 space-y-5"
+        className="bg-white border border-[#DCDCD6] p-4 sm:p-8 space-y-5"
       >
         <h2 className="text-sm font-semibold text-[#141413]">Cập nhật thông tin liên hệ</h2>
 
@@ -151,7 +151,7 @@ export function ProfilePage({ onToast }: ProfilePageProps) {
         <button
           type="submit"
           disabled={saving}
-          className="h-11 px-6 bg-[#141413] text-white text-sm font-medium hover:bg-[#1B43D6] disabled:opacity-60 transition-colors inline-flex items-center gap-2 cursor-pointer"
+          className="w-full sm:w-auto h-11 px-6 bg-[#141413] text-white text-sm font-medium hover:bg-[#1B43D6] disabled:opacity-60 transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
         >
           <Save className="w-4 h-4" />
           <span>{saving ? 'Đang lưu...' : 'Lưu thay đổi'}</span>

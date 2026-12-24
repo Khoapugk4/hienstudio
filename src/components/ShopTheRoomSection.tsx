@@ -141,7 +141,7 @@ export function ShopTheRoomSection({
       {showBespokeForm && (
         <form
           onSubmit={handleBespokeSubmit}
-          className="bg-white border border-[#141413] p-6 sm:p-8 space-y-4"
+          className="bg-white border border-[#141413] p-4 sm:p-8 space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -233,36 +233,38 @@ export function ShopTheRoomSection({
       {/* Interactive Room Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 border border-[#DCDCD6] bg-white items-stretch">
         {/* Left: Room Photo with Interactive Hotspots */}
-        <div className="lg:col-span-8 relative bg-[#EAEAE5] overflow-hidden min-h-[280px]">
-          <img
-            src="/src/assets/images/lookbook_atelier_room_1797386974719.jpg"
-            alt="Phối cảnh phòng khách tối giản sử dụng đèn, gốm và nội thất HIÊN STUDIO"
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-cover aspect-[16/9]"
-          />
-          {resolvedSpots.map((spot) => {
-            const active = spot.code === activeSpot.code;
-            return (
-              <button
-                key={spot.code}
-                type="button"
-                aria-label={`Xem ${spot.product.name}`}
-                onClick={() => setSelectedCode(spot.code)}
-                style={{ left: `${spot.xPct}%`, top: `${spot.yPct}%` }}
-                className={`absolute -translate-x-1/2 -translate-y-1/2 h-8 w-8 font-mono-tabular text-[11px] font-semibold flex items-center justify-center border transition-transform cursor-pointer shadow-md ${
-                  active
-                    ? 'bg-[#1B43D6] border-white text-white scale-115 z-10'
-                    : 'bg-[#141413]/85 border-white/80 text-white hover:scale-110'
-                }`}
-              >
-                {spot.code}
-              </button>
-            );
-          })}
+        <div className="lg:col-span-8 bg-[#EAEAE5] overflow-hidden flex items-center justify-center">
+          <div className="relative w-full aspect-[16/9]">
+            <img
+              src="/src/assets/images/lookbook_atelier_room_1797386974719.jpg"
+              alt="Phối cảnh phòng khách tối giản sử dụng đèn, gốm và nội thất HIÊN STUDIO"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover"
+            />
+            {resolvedSpots.map((spot) => {
+              const active = spot.code === activeSpot.code;
+              return (
+                <button
+                  key={spot.code}
+                  type="button"
+                  aria-label={`Xem ${spot.product.name}`}
+                  onClick={() => setSelectedCode(spot.code)}
+                  style={{ left: `${spot.xPct}%`, top: `${spot.yPct}%` }}
+                  className={`absolute -translate-x-1/2 -translate-y-1/2 h-6 w-6 sm:h-8 sm:w-8 font-mono-tabular text-[10px] sm:text-[11px] font-semibold flex items-center justify-center border transition-transform cursor-pointer shadow-md ${
+                    active
+                      ? 'bg-[#1B43D6] border-white text-white scale-115 z-10'
+                      : 'bg-[#141413]/85 border-white/80 text-white hover:scale-110'
+                  }`}
+                >
+                  {spot.code}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Right: Active Hotspot Inspector & Full Room Bundle */}
-        <div className="lg:col-span-4 p-6 sm:p-8 flex flex-col justify-between gap-6 border-t lg:border-t-0 lg:border-l border-[#DCDCD6]">
+        <div className="lg:col-span-4 p-4 sm:p-6 lg:p-8 flex flex-col justify-between gap-6 border-t lg:border-t-0 lg:border-l border-[#DCDCD6] min-w-0">
           <div className="space-y-4">
             <div className="flex flex-wrap gap-1.5">
               {resolvedSpots.map((spot) => (
@@ -296,7 +298,7 @@ export function ShopTheRoomSection({
               </p>
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 disabled={(activeSpot.product.variants[0]?.stock ?? 0) === 0}

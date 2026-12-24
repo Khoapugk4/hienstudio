@@ -610,7 +610,7 @@ export function ProductGallery({
 
         {/* Active Variant Indicator Tag */}
         {activeVariant && current.kind !== 'blueprint' && (
-          <div className="pointer-events-none absolute bottom-3 left-3 bg-[#141413]/80 backdrop-blur-xs text-white px-2.5 py-1 flex items-center gap-2 text-[11px] max-w-[60%]">
+          <div className="pointer-events-none absolute bottom-3 left-3 bg-[#141413]/80 backdrop-blur-xs text-white px-2.5 py-1 flex items-center gap-2 text-[11px] max-w-[52%] sm:max-w-[60%]">
             <span
               className="w-2.5 h-2.5 border border-white/50 shrink-0"
               style={{ backgroundColor: activeVariant.swatchHex }}
@@ -702,7 +702,7 @@ export function ProductGallery({
       {/* Fullscreen Lightbox Modal */}
       {lightboxOpen && (
         <div
-          className="fixed inset-0 z-[70] bg-black/92 flex flex-col justify-between p-4 sm:p-6"
+          className="fixed inset-0 z-[70] h-[100dvh] bg-black/92 flex flex-col justify-between p-3 sm:p-6"
           role="dialog"
           aria-modal="true"
           aria-label={`Xem toàn màn hình ${product.name}`}
@@ -754,7 +754,7 @@ export function ProductGallery({
                   type="button"
                   onClick={goPrev}
                   aria-label="Mục trước"
-                  className="absolute left-0 sm:left-4 top-1/2 -translate-y-1/2 h-11 w-11 bg-black/70 border border-white/40 text-white hover:bg-white hover:text-[#141413] flex items-center justify-center cursor-pointer"
+                  className="absolute left-1 sm:left-4 top-1/2 -translate-y-1/2 h-10 w-10 sm:h-11 sm:w-11 bg-black/70 border border-white/40 text-white hover:bg-white hover:text-[#141413] flex items-center justify-center cursor-pointer"
                 >
                   <ChevronLeft className="w-5 h-5" />
                 </button>
@@ -762,7 +762,7 @@ export function ProductGallery({
                   type="button"
                   onClick={goNext}
                   aria-label="Mục tiếp theo"
-                  className="absolute right-0 sm:right-4 top-1/2 -translate-y-1/2 h-11 w-11 bg-black/70 border border-white/40 text-white hover:bg-white hover:text-[#141413] flex items-center justify-center cursor-pointer"
+                  className="absolute right-1 sm:right-4 top-1/2 -translate-y-1/2 h-10 w-10 sm:h-11 sm:w-11 bg-black/70 border border-white/40 text-white hover:bg-white hover:text-[#141413] flex items-center justify-center cursor-pointer"
                 >
                   <ChevronRight className="w-5 h-5" />
                 </button>

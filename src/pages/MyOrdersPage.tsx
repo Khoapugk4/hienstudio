@@ -40,7 +40,7 @@ export function MyOrdersPage({
         <button
           type="button"
           onClick={onOpenAccountOrdersModal}
-          className="h-10 px-4 border border-[#DCDCD6] bg-white text-xs font-medium text-[#141413] hover:border-[#141413] cursor-pointer whitespace-nowrap"
+          className="self-start sm:self-auto h-10 px-4 border border-[#DCDCD6] bg-white text-xs font-medium text-[#141413] hover:border-[#141413] cursor-pointer sm:whitespace-nowrap"
         >
           Chỉnh sửa đơn chờ / Đổi trả
         </button>
@@ -53,7 +53,7 @@ export function MyOrdersPage({
           ))}
         </div>
       ) : orders.length === 0 ? (
-        <div className="bg-white border border-[#DCDCD6] p-14 text-center space-y-4">
+        <div className="bg-white border border-[#DCDCD6] p-8 sm:p-14 text-center space-y-4">
           <Package className="w-10 h-10 text-[#6B6B64] mx-auto" />
           <div className="space-y-1">
             <h2 className="font-display text-2xl text-[#141413]">Bạn chưa có đơn hàng nào</h2>
@@ -105,11 +105,11 @@ export function MyOrdersPage({
                       key={`${order.id}_${idx}`}
                       className="flex justify-between gap-4 text-xs text-[#4A4A44]"
                     >
-                      <span>
+                      <span className="min-w-0 break-words">
                         <strong className="text-[#141413] font-medium">{item.name}</strong> ·{' '}
                         {item.variantLabel} × {item.quantity}
                       </span>
-                      <span className="font-mono-tabular text-[#141413] whitespace-nowrap">
+                      <span className="font-mono-tabular text-[#141413] whitespace-nowrap shrink-0">
                         {formatVnd(item.unitPrice * item.quantity)}
                       </span>
                     </div>

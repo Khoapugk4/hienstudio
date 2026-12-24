@@ -196,7 +196,7 @@ export function CustomerChatDrawer({
       }}
     >
       <div
-        className="w-full max-w-lg h-full bg-[#F4F4F1] border-l border-[#141413] flex flex-col shadow-2xl"
+        className="w-full max-w-lg h-[100dvh] bg-[#F4F4F1] border-l border-[#141413] flex flex-col shadow-2xl"
         onDragOver={(e) => {
           e.preventDefault();
           setDragOver(true);
@@ -211,7 +211,7 @@ export function CustomerChatDrawer({
         }}
       >
         {/* Header */}
-        <div className="px-5 py-4 bg-white border-b border-[#DCDCD6] flex items-center justify-between gap-3 shrink-0">
+        <div className="px-4 sm:px-5 py-3 sm:py-4 bg-white border-b border-[#DCDCD6] flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 bg-[#141413] text-white flex items-center justify-center shrink-0">
               <MessageSquare className="w-4 h-4" />
@@ -425,7 +425,7 @@ export function CustomerChatDrawer({
             {/* Composer */}
             <form
               onSubmit={(e) => void handleSubmit(e)}
-              className="p-3.5 sm:p-4 bg-white border-t border-[#DCDCD6] space-y-2.5 shrink-0"
+              className="p-3 sm:p-4 bg-white border-t border-[#DCDCD6] space-y-2.5 shrink-0"
             >
               {/* Selected Order Banner */}
               {selectedOrder && (
@@ -504,7 +504,7 @@ export function CustomerChatDrawer({
                 </p>
               )}
 
-              <div className="flex items-end gap-2">
+              <div className="flex items-end gap-1.5 sm:gap-2">
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -523,7 +523,7 @@ export function CustomerChatDrawer({
                   disabled={sending}
                   onClick={() => fileInputRef.current?.click()}
                   title="Gửi ảnh hoặc video (không giới hạn)"
-                  className="h-10 px-2.5 border border-[#DCDCD6] bg-[#F9F9F7] text-[#141413] hover:border-[#141413] inline-flex items-center gap-1 text-xs cursor-pointer shrink-0 disabled:opacity-50"
+                  className="h-10 px-2 sm:px-2.5 border border-[#DCDCD6] bg-[#F9F9F7] text-[#141413] hover:border-[#141413] inline-flex items-center gap-1 text-xs cursor-pointer shrink-0 disabled:opacity-50"
                 >
                   <ImagePlus className="w-4 h-4" />
                   <span className="hidden sm:inline">Ảnh/Video</span>
@@ -533,7 +533,7 @@ export function CustomerChatDrawer({
                   disabled={sending}
                   onClick={() => setShowOrderPicker((prev) => !prev)}
                   title="Gửi đơn hàng cần hỗ trợ sang Admin"
-                  className={`h-10 px-2.5 border inline-flex items-center gap-1 text-xs cursor-pointer shrink-0 disabled:opacity-50 ${
+                  className={`h-10 px-2 sm:px-2.5 border inline-flex items-center gap-1 text-xs cursor-pointer shrink-0 disabled:opacity-50 ${
                     showOrderPicker || selectedOrder
                       ? 'border-[#1B43D6] bg-[#1B43D6]/10 text-[#1B43D6]'
                       : 'border-[#DCDCD6] bg-[#F9F9F7] text-[#141413] hover:border-[#141413]'
@@ -560,7 +560,7 @@ export function CustomerChatDrawer({
                     }
                   }}
                   placeholder="Nhắn tin, dán ảnh hoặc kéo thả ảnh/video..."
-                  className="flex-1 min-h-[40px] max-h-28 px-3 py-2 border border-[#DCDCD6] text-sm focus:outline-none focus:border-[#141413] resize-none"
+                  className="flex-1 min-w-0 min-h-[40px] max-h-28 px-2.5 sm:px-3 py-2 border border-[#DCDCD6] text-sm focus:outline-none focus:border-[#141413] resize-none"
                 />
                 <button
                   type="submit"
@@ -568,7 +568,7 @@ export function CustomerChatDrawer({
                     sending ||
                     (!text.trim() && queuedFiles.length === 0 && !selectedOrder)
                   }
-                  className="h-10 px-4 bg-[#1B43D6] text-white text-xs font-medium hover:bg-[#141413] transition-colors inline-flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+                  className="h-10 px-3 sm:px-4 bg-[#1B43D6] text-white text-xs font-medium hover:bg-[#141413] transition-colors inline-flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   {sending ? (
                     <Loader2 className="w-4 h-4 animate-spin" />

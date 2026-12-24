@@ -188,7 +188,7 @@ export function NotificationBell() {
         <div
           role="dialog"
           aria-label="Trung tâm thông báo"
-          className="fixed sm:absolute inset-x-3 sm:inset-x-auto sm:right-0 top-16 sm:top-full sm:mt-2 sm:w-96 max-h-[75vh] flex flex-col bg-white border border-[#DCDCD6] z-50 shadow-sm"
+          className="fixed sm:absolute inset-x-3 sm:inset-x-auto sm:right-0 top-16 sm:top-full sm:mt-2 sm:w-96 max-h-[calc(100dvh-5rem)] sm:max-h-[75vh] flex flex-col bg-white border border-[#DCDCD6] z-50 shadow-sm"
         >
           <div className="px-4 py-3 border-b border-[#E5E5DF] flex items-center justify-between gap-2 shrink-0">
             <div>

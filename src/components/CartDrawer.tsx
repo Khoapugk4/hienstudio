@@ -115,9 +115,9 @@ export function CartDrawer({
         backdropMouseDownRef.current = false;
       }}
     >
-      <div className="w-full max-w-lg bg-[#F4F4F1] h-full flex flex-col border-l border-[#DCDCD6] shadow-2xl">
+      <div className="w-full max-w-lg bg-[#F4F4F1] h-[100dvh] flex flex-col border-l border-[#DCDCD6] shadow-2xl">
         {/* Header */}
-        <div className="px-6 py-4 bg-white border-b border-[#DCDCD6] flex items-center justify-between">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-white border-b border-[#DCDCD6] flex items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-2xl font-semibold text-[#141413]">
               Giỏ hàng ({resolvedItems.reduce((s, i) => s + i.entry.quantity, 0)})
@@ -134,7 +134,7 @@ export function CartDrawer({
         </div>
 
         {/* Free Shipping Bar */}
-        <div className="px-6 py-3 bg-[#ECECE7] border-b border-[#DCDCD6]">
+        <div className="px-4 sm:px-6 py-3 bg-[#ECECE7] border-b border-[#DCDCD6]">
           <div className="flex items-center justify-between text-xs text-[#3A3A35]">
             <span>
               {remainingForFreeShip === 0
@@ -152,7 +152,7 @@ export function CartDrawer({
         </div>
 
         {/* Cart Items List + Companion Pairing */}
-        <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-4">
           {resolvedItems.length === 0 ? (
             <div className="py-16 text-center space-y-4">
               <p className="font-display text-2xl text-[#141413]">Giỏ hàng đang trống</p>
@@ -172,7 +172,7 @@ export function CartDrawer({
               <div className="divide-y divide-[#DCDCD6]">
                 {resolvedItems.map(({ entry, product, variant, unitPrice }) => (
                   <div key={entry.id} className="py-4 first:pt-0 flex gap-4">
-                    <div className="w-24 shrink-0 border border-[#DCDCD6] bg-white">
+                    <div className="w-20 sm:w-24 shrink-0 border border-[#DCDCD6] bg-white">
                       <ProductVisual
                         product={product}
                         activeVariant={variant}
@@ -204,7 +204,7 @@ export function CartDrawer({
                         )}
                       </div>
 
-                      <div className="mt-3 flex items-center justify-between gap-3">
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
                         <div className="flex items-center border border-[#DCDCD6] bg-white h-9">
                           <button
                             type="button"
@@ -272,9 +272,9 @@ export function CartDrawer({
 
         {/* Summary & Voucher Footer */}
         {resolvedItems.length > 0 && (
-          <div className="p-6 bg-white border-t border-[#DCDCD6] space-y-4">
+          <div className="p-4 sm:p-6 bg-white border-t border-[#DCDCD6] space-y-4">
             {/* Shipping Zone Estimator */}
-            <div className="flex items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 text-xs">
               <span className="text-[#5A5A54]">Khu vực giao hàng</span>
               <div className="flex border border-[#DCDCD6]">
                 <button

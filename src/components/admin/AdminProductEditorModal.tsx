@@ -619,11 +619,11 @@ export function AdminProductEditorModal({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-2 sm:p-4">
+    <div className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-0 sm:p-4">
       <div
         role="dialog"
         aria-modal="true"
-        className="w-full max-w-5xl bg-white border border-[#141413] max-h-[94vh] flex flex-col overflow-hidden"
+        className="w-full max-w-5xl bg-white border-0 sm:border sm:border-[#141413] h-[100dvh] sm:h-auto sm:max-h-[92vh] flex flex-col overflow-hidden"
       >
         {/* Sticky Header */}
         <div className="px-4 sm:px-6 py-4 border-b border-[#DCDCD6] bg-[#F4F4F1] flex items-center justify-between gap-3 shrink-0">
@@ -832,17 +832,17 @@ export function AdminProductEditorModal({
                 <label className="text-xs font-medium text-[#141413]">
                   Đường dẫn ảnh / video đại diện chính (hoặc kéo thả ở tab Ảnh &amp; Video)
                 </label>
-                <div className="flex gap-2">
+                <div className="flex flex-col sm:flex-row gap-2">
                   <input
                     value={fImage}
                     onChange={(e) => setFImage(e.target.value)}
                     placeholder="https://..., /src/assets/..., hoặc tải trực tiếp ở tab Ảnh & Video"
-                    className="flex-1 h-10 px-3 border border-[#DCDCD6] text-xs focus:border-[#141413] focus:outline-none"
+                    className="flex-1 min-w-0 h-10 px-3 border border-[#DCDCD6] text-xs focus:border-[#141413] focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => setActiveTab('media')}
-                    className="h-10 px-3 border border-[#141413] bg-[#F4F4F1] text-xs font-medium hover:bg-[#141413] hover:text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    className="h-10 px-3 border border-[#141413] bg-[#F4F4F1] text-xs font-medium hover:bg-[#141413] hover:text-white inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <Upload className="w-3.5 h-3.5" />
                     <span>Kéo thả ảnh/video</span>
@@ -903,7 +903,7 @@ export function AdminProductEditorModal({
                     </span>
                   ))}
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap sm:flex-nowrap gap-2">
                   <input
                     value={fMaterialInput}
                     onChange={(e) => setFMaterialInput(e.target.value)}
@@ -914,12 +914,12 @@ export function AdminProductEditorModal({
                       }
                     }}
                     placeholder="Nhập tên chất liệu rồi Enter..."
-                    className="flex-1 h-9 px-3 border border-[#DCDCD6] text-xs"
+                    className="flex-1 min-w-[160px] h-9 px-3 border border-[#DCDCD6] text-xs"
                   />
                   <button
                     type="button"
                     onClick={() => handleAddMaterial()}
-                    className="h-9 px-3 border border-[#DCDCD6] bg-[#F4F4F1] text-xs font-medium hover:border-[#141413] cursor-pointer"
+                    className="h-9 px-3 border border-[#DCDCD6] bg-[#F4F4F1] text-xs font-medium hover:border-[#141413] cursor-pointer whitespace-nowrap shrink-0"
                   >
                     + Thêm
                   </button>
@@ -1205,7 +1205,7 @@ export function AdminProductEditorModal({
                               />
                             </div>
 
-                            <div className="flex items-center justify-between gap-1 pt-2 border-t border-[#F0F0EC]">
+                            <div className="flex flex-wrap items-center justify-between gap-1.5 pt-2 border-t border-[#F0F0EC]">
                               <div className="flex items-center gap-1">
                                 <button
                                   type="button"
@@ -1292,11 +1292,11 @@ export function AdminProductEditorModal({
                       }
                     }}
                   >
-                    <div className="flex items-start gap-3">
-                      <div className="w-20 h-20 shrink-0 border border-[#DCDCD6] bg-white overflow-hidden">
+                    <div className="flex flex-col sm:flex-row sm:items-start gap-3">
+                      <div className="w-24 h-24 sm:w-20 sm:h-20 shrink-0 border border-[#DCDCD6] bg-white overflow-hidden">
                         <MediaThumb src={v.image || fImage} alt={v.label} />
                       </div>
-                      <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                      <div className="flex-1 min-w-0 w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                         <div className="space-y-1">
                           <label className="text-[11px] font-medium text-[#4A4A44]">
                             Tên biến thể *
@@ -1464,7 +1464,7 @@ export function AdminProductEditorModal({
                         <p className="text-[11px] font-medium text-[#141413]">
                           Chọn ảnh/video gắn cho biến thể &ldquo;{v.label}&rdquo;:
                         </p>
-                        <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 max-h-40 overflow-y-auto">
+                        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 max-h-40 overflow-y-auto">
                           {selectableMedia.map((m) => (
                             <button
                               key={m.uri}
@@ -1524,7 +1524,7 @@ export function AdminProductEditorModal({
                 ) : (
                   <div className="space-y-2">
                     {specs.map((sp, idx) => (
-                      <div key={idx} className="flex items-center gap-2">
+                      <div key={idx} className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2 items-center p-2 sm:p-0 border border-[#E5E5DF] sm:border-0 bg-[#F9F9F6] sm:bg-transparent">
                         <input
                           value={sp.label}
                           onChange={(e) =>
@@ -1535,7 +1535,7 @@ export function AdminProductEditorModal({
                             )
                           }
                           placeholder="Tên thông số (VD: Bảo hành)"
-                          className="flex-1 h-9 px-2.5 border border-[#DCDCD6] text-xs"
+                          className="w-full min-w-0 h-9 px-2.5 border border-[#DCDCD6] bg-white text-xs"
                         />
                         <input
                           value={sp.value}
@@ -1547,14 +1547,15 @@ export function AdminProductEditorModal({
                             )
                           }
                           placeholder="Giá trị (VD: 36 tháng)"
-                          className="flex-1 h-9 px-2.5 border border-[#DCDCD6] text-xs"
+                          className="w-full min-w-0 h-9 px-2.5 border border-[#DCDCD6] bg-white text-xs"
                         />
                         <button
                           type="button"
                           onClick={() => setSpecs((prev) => prev.filter((_, i) => i !== idx))}
-                          className="h-9 w-9 border border-[#DC2626] text-[#DC2626] hover:bg-[#FEF2F2] flex items-center justify-center cursor-pointer shrink-0"
+                          className="h-9 w-full sm:w-9 border border-[#DC2626] text-[#DC2626] hover:bg-[#FEF2F2] flex items-center justify-center gap-1 cursor-pointer shrink-0 text-xs"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
+                          <span className="sm:hidden">Xóa thông số</span>
                         </button>
                       </div>
                     ))}
@@ -1616,11 +1617,11 @@ export function AdminProductEditorModal({
               ? `Đang tải ${uploadingCount} tệp lên kho lưu trữ...`
               : `${gallery.length} ảnh/video · ${variants.length} biến thể · ${specs.length} thông số`}
           </p>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
             <button
               type="button"
               onClick={onClose}
-              className="h-10 px-4 border border-[#DCDCD6] bg-white text-xs font-medium hover:border-[#141413] cursor-pointer"
+              className="flex-1 sm:flex-none h-10 px-4 border border-[#DCDCD6] bg-white text-xs font-medium hover:border-[#141413] cursor-pointer"
             >
               Đóng
             </button>
@@ -1628,7 +1629,7 @@ export function AdminProductEditorModal({
               type="submit"
               form="admin-product-editor-form"
               disabled={saving || uploadingCount > 0}
-              className="h-10 px-5 bg-[#141413] text-white text-xs font-medium hover:bg-[#1B43D6] disabled:opacity-50 inline-flex items-center gap-2 cursor-pointer"
+              className="flex-1 sm:flex-none h-10 px-5 bg-[#141413] text-white text-xs font-medium hover:bg-[#1B43D6] disabled:opacity-50 inline-flex items-center justify-center gap-2 cursor-pointer"
             >
               {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               <span>{saving ? 'Đang lưu...' : 'Lưu sản phẩm'}</span>

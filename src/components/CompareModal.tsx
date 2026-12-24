@@ -46,10 +46,10 @@ export function CompareModal({
         backdropMouseDownRef.current = false;
       }}
     >
-      <div className="mx-auto max-w-[1160px] my-4 sm:my-10 bg-white border border-[#DCDCD6] shadow-2xl">
-        <div className="px-6 py-4 border-b border-[#DCDCD6] flex items-center justify-between gap-4">
-          <div>
-            <h2 className="font-display text-2xl font-semibold text-[#141413]">
+      <div className="mx-auto max-w-[1160px] my-0 sm:my-10 bg-white border-x-0 sm:border-x border-y border-[#DCDCD6] shadow-2xl">
+        <div className="px-4 sm:px-6 py-3 sm:py-4 border-b border-[#DCDCD6] flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#141413] truncate">
               So sánh thông số ({products.length}/3)
             </h2>
           </div>
@@ -86,7 +86,7 @@ export function CompareModal({
             <table className="w-full text-left border-collapse min-w-[680px]">
               <thead>
                 <tr className="border-b border-[#DCDCD6]">
-                  <th className="w-48 p-5 align-top text-xs uppercase tracking-wider text-[#5A5A54] font-medium bg-[#F9F9F7]">
+                  <th className="sticky left-0 z-20 w-28 sm:w-44 p-3 sm:p-5 align-top text-xs uppercase tracking-wider text-[#5A5A54] font-medium bg-[#F9F9F7] shadow-[1px_0_0_#DCDCD6]">
                     Tiêu chí
                   </th>
                   {products.map((product) => (
@@ -121,51 +121,51 @@ export function CompareModal({
               </thead>
               <tbody className="divide-y divide-[#ECECE7] text-sm">
                 <tr>
-                  <td className="p-4 text-xs font-medium text-[#5A5A54] bg-[#F9F9F7]">Danh mục</td>
+                  <td className="sticky left-0 z-10 p-3 sm:p-4 text-xs font-medium text-[#5A5A54] bg-[#F9F9F7] shadow-[1px_0_0_#DCDCD6]">Danh mục</td>
                   {products.map((p) => (
-                    <td key={p.id} className="p-4 border-l border-[#DCDCD6]">{p.category}</td>
+                    <td key={p.id} className="p-3 sm:p-4 border-l border-[#DCDCD6]">{p.category}</td>
                   ))}
                 </tr>
                 <tr>
-                  <td className="p-4 text-xs font-medium text-[#5A5A54] bg-[#F9F9F7]">Chất liệu</td>
+                  <td className="sticky left-0 z-10 p-3 sm:p-4 text-xs font-medium text-[#5A5A54] bg-[#F9F9F7] shadow-[1px_0_0_#DCDCD6]">Chất liệu</td>
                   {products.map((p) => (
-                    <td key={p.id} className="p-4 border-l border-[#DCDCD6]">
+                    <td key={p.id} className="p-3 sm:p-4 border-l border-[#DCDCD6]">
                       {p.materials.join(' · ')}
                     </td>
                   ))}
                 </tr>
                 <tr>
-                  <td className="p-4 text-xs font-medium text-[#5A5A54] bg-[#F9F9F7]">Kích thước</td>
+                  <td className="sticky left-0 z-10 p-3 sm:p-4 text-xs font-medium text-[#5A5A54] bg-[#F9F9F7] shadow-[1px_0_0_#DCDCD6]">Kích thước</td>
                   {products.map((p) => (
-                    <td key={p.id} className="p-4 border-l border-[#DCDCD6] font-mono-tabular">
+                    <td key={p.id} className="p-3 sm:p-4 border-l border-[#DCDCD6] font-mono-tabular">
                       {p.dimensions}
                     </td>
                   ))}
                 </tr>
                 <tr>
-                  <td className="p-4 text-xs font-medium text-[#5A5A54] bg-[#F9F9F7]">Khối lượng</td>
+                  <td className="sticky left-0 z-10 p-3 sm:p-4 text-xs font-medium text-[#5A5A54] bg-[#F9F9F7] shadow-[1px_0_0_#DCDCD6]">Khối lượng</td>
                   {products.map((p) => (
-                    <td key={p.id} className="p-4 border-l border-[#DCDCD6] font-mono-tabular">
+                    <td key={p.id} className="p-3 sm:p-4 border-l border-[#DCDCD6] font-mono-tabular">
                       {p.weight}
                     </td>
                   ))}
                 </tr>
                 <tr>
-                  <td className="p-4 text-xs font-medium text-[#5A5A54] bg-[#F9F9F7]">Thời gian giao</td>
+                  <td className="sticky left-0 z-10 p-3 sm:p-4 text-xs font-medium text-[#5A5A54] bg-[#F9F9F7] shadow-[1px_0_0_#DCDCD6]">Thời gian giao</td>
                   {products.map((p) => (
-                    <td key={p.id} className="p-4 border-l border-[#DCDCD6]">{p.leadTime}</td>
+                    <td key={p.id} className="p-3 sm:p-4 border-l border-[#DCDCD6]">{p.leadTime}</td>
                   ))}
                 </tr>
                 <tr>
-                  <td className="p-4 text-xs font-medium text-[#5A5A54] bg-[#F9F9F7]">Đánh giá</td>
+                  <td className="sticky left-0 z-10 p-3 sm:p-4 text-xs font-medium text-[#5A5A54] bg-[#F9F9F7] shadow-[1px_0_0_#DCDCD6]">Đánh giá</td>
                   {products.map((p) => (
-                    <td key={p.id} className="p-4 border-l border-[#DCDCD6] font-mono-tabular">
+                    <td key={p.id} className="p-3 sm:p-4 border-l border-[#DCDCD6] font-mono-tabular">
                       ★ {p.baseRating.toFixed(1)} ({p.baseReviewCount})
                     </td>
                   ))}
                 </tr>
                 <tr>
-                  <td className="p-4 text-xs font-medium text-[#5A5A54] bg-[#F9F9F7]">Thao tác</td>
+                  <td className="sticky left-0 z-10 p-3 sm:p-4 text-xs font-medium text-[#5A5A54] bg-[#F9F9F7] shadow-[1px_0_0_#DCDCD6]">Thao tác</td>
                   {products.map((p) => (
                     <td key={p.id} className="p-4 border-l border-[#DCDCD6]">
                       <button
