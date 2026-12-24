@@ -1,5 +1,11 @@
-import { Minus, Plus, RotateCcw } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Film, Loader2, Minus, Play, Plus, RotateCcw } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  getEmbedVideoInfo,
+  isDirectVideoUrl,
+  parseHienMediaUri,
+  resolveProductMediaUrl,
+} from '../lib/productMedia';
 import type { Product, ProductVariant } from '../types/store';
 
 interface ProductVisualProps {
@@ -29,9 +35,9 @@ function BlueprintSvg({
   if (code === 'ARCH-07') {
     return (
       <div className="relative h-full w-full bg-[#ECECE7] p-6 flex flex-col justify-between overflow-hidden select-none transition-colors duration-200">
-        <div className="flex items-center justify-between text-[11px] font-mono-tabular tracking-wider text-[#5A5A54]">
-          <span>BẢN VẼ KỸ THUẬT · TỶ LỆ 1:5</span>
-          <span>ARCH-07 / {variantTag}</span>
+        <div className="flex items-center justify-between gap-2 text-[11px] font-mono-tabular tracking-wider text-[#5A5A54]">
+          <span className="truncate">BẢN VẼ KỸ THUẬT · TỶ LỆ 1:5</span>
+          <span className="truncate">ARCH-07 / {variantTag}</span>
         </div>
         <svg viewBox="0 0 320 220" className="w-full h-44 text-[#141413]" fill="none">
           <line x1="20" y1="30" x2="300" y2="30" stroke="#D2D2CA" strokeDasharray="3 3" />
@@ -98,9 +104,11 @@ function BlueprintSvg({
           <text x="95" y="196" fill="#5A5A54" fontSize="9" fontFamily="JetBrains Mono, monospace">180mm</text>
           <text x="206" y="196" fill="#5A5A54" fontSize="9" fontFamily="JetBrains Mono, monospace">95mm</text>
         </svg>
-        <div className="flex items-center justify-between text-[11px] font-mono-tabular text-[#5A5A54] border-t border-[#D6D6CE] pt-2">
-          <span>{activeVariant?.material || 'LED 2700K · IP44'}</span>
-          <span style={{ color: isDarkVariant ? accentColor : '#1B43D6' }}>CHẾ TÁC THEO ĐƠN</span>
+        <div className="flex items-center justify-between gap-2 text-[11px] font-mono-tabular text-[#5A5A54] border-t border-[#D6D6CE] pt-2">
+          <span className="truncate">{activeVariant?.material || 'LED 2700K · IP44'}</span>
+          <span className="shrink-0" style={{ color: isDarkVariant ? accentColor : '#1B43D6' }}>
+            CHẾ TÁC THEO ĐƠN
+          </span>
         </div>
       </div>
     );
@@ -108,9 +116,9 @@ function BlueprintSvg({
 
   return (
     <div className="relative h-full w-full bg-[#ECECE7] p-6 flex flex-col justify-between overflow-hidden select-none transition-colors duration-200">
-      <div className="flex items-center justify-between text-[11px] font-mono-tabular tracking-wider text-[#5A5A54]">
-        <span>BẢN VẼ KẾT CẤU · TỶ LỆ 1:10</span>
-        <span>ARCH-08 / {variantTag}</span>
+      <div className="flex items-center justify-between gap-2 text-[11px] font-mono-tabular tracking-wider text-[#5A5A54]">
+        <span className="truncate">BẢN VẼ KẾT CẤU · TỶ LỆ 1:10</span>
+        <span className="truncate">ARCH-08 / {variantTag}</span>
       </div>
       <svg viewBox="0 0 320 220" className="w-full h-44 text-[#141413]" fill="none">
         <line x1="20" y1="180" x2="300" y2="180" stroke="#C8C8C0" strokeWidth="1" />
@@ -157,11 +165,115 @@ function BlueprintSvg({
         <text x="142" y="36" fill="#5A5A54" fontSize="9" fontFamily="JetBrains Mono, monospace">1450mm</text>
         <text x="278" y="128" fill="#5A5A54" fontSize="9" fontFamily="JetBrains Mono, monospace">760</text>
       </svg>
-      <div className="flex items-center justify-between text-[11px] font-mono-tabular text-[#5A5A54] border-t border-[#D6D6CE] pt-2">
-        <span>{activeVariant?.material || 'MỘNG GỖ NGUYÊN KHỐI 36MM'}</span>
-        <span className="text-[#1B43D6]">CHẾ TÁC THEO ĐƠN</span>
+      <div className="flex items-center justify-between gap-2 text-[11px] font-mono-tabular text-[#5A5A54] border-t border-[#D6D6CE] pt-2">
+        <span className="truncate">{activeVariant?.material || 'MỘNG GỖ NGUYÊN KHỐI 36MM'}</span>
+        <span className="shrink-0 text-[#1B43D6]">CHẾ TÁC THEO ĐƠN</span>
       </div>
     </div>
+  );
+}
+
+/**
+ * Reusable Hero Banner renderer supporting regular URLs, `hien-media://` chunked images/videos,
+ * direct videos (muted autoplay loop), and YouTube/Vimeo embeds.
+ */
+export function StorefrontHeroMedia({
+  src,
+  fallbackSrc,
+  alt,
+  className = 'w-full h-full object-cover aspect-[16/9]',
+}: {
+  src?: string;
+  fallbackSrc: string;
+  alt: string;
+  className?: string;
+}) {
+  const effectiveSrc = src?.trim() || fallbackSrc;
+  const hienRef = useMemo(() => parseHienMediaUri(effectiveSrc), [effectiveSrc]);
+  const embedInfo = useMemo(() => getEmbedVideoInfo(effectiveSrc), [effectiveSrc]);
+  const [resolvedUrl, setResolvedUrl] = useState<string | null>(
+    hienRef ? null : effectiveSrc,
+  );
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+    if (!hienRef) {
+      setResolvedUrl(effectiveSrc);
+      return;
+    }
+    let cancelled = false;
+    setResolvedUrl(null);
+    resolveProductMediaUrl(hienRef.productId, hienRef.mediaId, hienRef.mimeType)
+      .then((url) => {
+        if (!cancelled) setResolvedUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [hienRef, effectiveSrc]);
+
+  if (embedInfo) {
+    return (
+      <div className="relative w-full h-full aspect-[16/9] bg-black">
+        <iframe
+          src={embedInfo.embedUrl}
+          title={alt}
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          allowFullScreen
+          className="w-full h-full border-0"
+        />
+      </div>
+    );
+  }
+
+  if (failed) {
+    return (
+      <img
+        src={fallbackSrc}
+        alt={alt}
+        referrerPolicy="no-referrer"
+        className={className}
+      />
+    );
+  }
+
+  if (!resolvedUrl) {
+    return (
+      <div className="w-full h-full min-h-[280px] sm:min-h-[400px] bg-[#EAEAE5] flex items-center justify-center">
+        <Loader2 className="w-6 h-6 animate-spin text-[#1B43D6]" />
+      </div>
+    );
+  }
+
+  if (isDirectVideoUrl(effectiveSrc)) {
+    return (
+      <video
+        key={resolvedUrl}
+        src={resolvedUrl}
+        autoPlay
+        loop
+        muted
+        playsInline
+        controls
+        onError={() => setFailed(true)}
+        className={className}
+      />
+    );
+  }
+
+  return (
+    <img
+      key={resolvedUrl}
+      src={resolvedUrl}
+      alt={alt}
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className={className}
+    />
   );
 }
 
@@ -172,7 +284,14 @@ export function ProductVisual({
   aspectClass = 'aspect-[4/3]',
   zoomable = false,
 }: ProductVisualProps) {
+  const rawSrc = activeVariant?.image || product.image;
+  const hienRef = useMemo(() => parseHienMediaUri(rawSrc), [rawSrc]);
+  const embedInfo = useMemo(() => getEmbedVideoInfo(rawSrc), [rawSrc]);
+  const isVideo = isDirectVideoUrl(rawSrc) || Boolean(embedInfo);
+
+  const [resolvedSrc, setResolvedSrc] = useState<string | null>(hienRef ? null : rawSrc || null);
   const [imgFailed, setImgFailed] = useState(false);
+  const [loading, setLoading] = useState(Boolean(hienRef));
   const [zoomScale, setZoomScale] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
@@ -186,13 +305,39 @@ export function ProductVisual({
     moved: boolean;
   } | null>(null);
 
-  const resolvedSrc = activeVariant?.image || product.image;
-
   useEffect(() => {
     setImgFailed(false);
-  }, [resolvedSrc]);
+    if (!rawSrc) {
+      setResolvedSrc(null);
+      setLoading(false);
+      return;
+    }
+    if (!hienRef) {
+      setResolvedSrc(rawSrc);
+      setLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    setResolvedSrc(null);
+    resolveProductMediaUrl(hienRef.productId, hienRef.mediaId, hienRef.mimeType)
+      .then((url) => {
+        if (!cancelled) {
+          setResolvedSrc(url);
+          setLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setImgFailed(true);
+          setLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [rawSrc, hienRef]);
 
-  // Reset pan when scale returns to 1
   useEffect(() => {
     if (zoomScale <= 1) {
       setPan({ x: 0, y: 0 });
@@ -219,7 +364,7 @@ export function ProductVisual({
   }
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!zoomable || zoomScale <= 1) return;
+    if (!zoomable || isVideo || zoomScale <= 1) return;
     if ((e.target as HTMLElement).closest('button')) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     setIsDragging(true);
@@ -233,7 +378,7 @@ export function ProductVisual({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!zoomable || !isDragging || !dragStartRef.current) return;
+    if (!zoomable || isVideo || !isDragging || !dragStartRef.current) return;
     const dx = e.clientX - dragStartRef.current.clientX;
     const dy = e.clientY - dragStartRef.current.clientY;
     if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
@@ -243,7 +388,7 @@ export function ProductVisual({
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!zoomable) return;
+    if (!zoomable || isVideo) return;
     if ((e.target as HTMLElement).closest('button')) return;
 
     const wasMoved = dragStartRef.current?.moved ?? false;
@@ -265,6 +410,8 @@ export function ProductVisual({
     setPan((prev) => clampPan(prev.x, prev.y, clampedScale));
   };
 
+  const showVariantTag = Boolean(activeVariant);
+
   return (
     <div
       ref={containerRef}
@@ -276,7 +423,7 @@ export function ProductVisual({
         dragStartRef.current = null;
       }}
       className={`relative ${aspectClass} w-full overflow-hidden bg-[#EAEAE5] select-none ${
-        zoomable
+        zoomable && !isVideo
           ? zoomScale > 1
             ? isDragging
               ? 'cursor-grabbing touch-none'
@@ -285,38 +432,32 @@ export function ProductVisual({
           : ''
       } ${className}`}
       title={
-        zoomable
+        zoomable && !isVideo
           ? zoomScale > 1
             ? 'Kéo để di chuyển vùng quan sát · Nhấp để thu nhỏ'
             : 'Nhấp để phóng to và kéo di chuyển'
           : undefined
       }
     >
-      {resolvedSrc && !imgFailed ? (
+      {embedInfo ? (
         <>
-          <img
-            key={resolvedSrc}
-            src={resolvedSrc}
-            alt={
-              activeVariant
-                ? `${product.name} — ${activeVariant.label}`
-                : product.name
-            }
-            referrerPolicy="no-referrer"
-            draggable={false}
-            onError={() => setImgFailed(true)}
-            style={{
-              transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoomScale})`,
-            }}
-            className={`h-full w-full object-cover ${
-              isDragging
-                ? 'transition-none'
-                : 'transition-all duration-300 ease-out'
-            } ${!zoomable ? 'group-hover:scale-[1.03]' : ''}`}
-          />
-
-          {/* Active Finish Indicator Tag on Visual */}
-          {activeVariant && (
+          {embedInfo.thumbnailUrl ? (
+            <img
+              src={embedInfo.thumbnailUrl}
+              alt={product.name}
+              referrerPolicy="no-referrer"
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <div className="h-full w-full bg-[#141413] flex items-center justify-center text-white/80">
+              <Film className="w-10 h-10" />
+            </div>
+          )}
+          <div className="pointer-events-none absolute top-3 left-3 bg-[#141413]/85 text-white px-2 py-1 inline-flex items-center gap-1.5 text-[10px] font-mono-tabular uppercase">
+            <Play className="w-3 h-3 fill-current" />
+            <span>Video</span>
+          </div>
+          {showVariantTag && activeVariant && (
             <div className="pointer-events-none absolute bottom-3 left-3 bg-[#141413]/80 backdrop-blur-xs text-white px-2.5 py-1 flex items-center gap-2 text-[11px]">
               <span
                 className="w-2.5 h-2.5 border border-white/50 shrink-0"
@@ -325,54 +466,121 @@ export function ProductVisual({
               <span className="truncate max-w-[170px]">{activeVariant.label}</span>
             </div>
           )}
+        </>
+      ) : loading ? (
+        <div className="flex h-full w-full items-center justify-center bg-[#EAEAE5]">
+          <Loader2 className="w-5 h-5 animate-spin text-[#1B43D6]" />
+        </div>
+      ) : resolvedSrc && !imgFailed ? (
+        isDirectVideoUrl(rawSrc) ? (
+          <>
+            <video
+              key={resolvedSrc}
+              src={resolvedSrc}
+              muted
+              loop
+              playsInline
+              autoPlay
+              preload="metadata"
+              onError={() => setImgFailed(true)}
+              className="h-full w-full object-cover"
+            />
+            <div className="pointer-events-none absolute top-3 left-3 bg-[#141413]/85 text-white px-2 py-1 inline-flex items-center gap-1.5 text-[10px] font-mono-tabular uppercase">
+              <Play className="w-3 h-3 fill-current" />
+              <span>Video</span>
+            </div>
+            {showVariantTag && activeVariant && (
+              <div className="pointer-events-none absolute bottom-3 left-3 bg-[#141413]/80 backdrop-blur-xs text-white px-2.5 py-1 flex items-center gap-2 text-[11px]">
+                <span
+                  className="w-2.5 h-2.5 border border-white/50 shrink-0"
+                  style={{ backgroundColor: activeVariant.swatchHex }}
+                />
+                <span className="truncate max-w-[170px]">{activeVariant.label}</span>
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <img
+              key={resolvedSrc}
+              src={resolvedSrc}
+              alt={
+                activeVariant
+                  ? `${product.name} — ${activeVariant.label}`
+                  : product.name
+              }
+              referrerPolicy="no-referrer"
+              draggable={false}
+              onError={() => setImgFailed(true)}
+              style={{
+                transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoomScale})`,
+              }}
+              className={`h-full w-full object-cover ${
+                isDragging
+                  ? 'transition-none'
+                  : 'transition-all duration-300 ease-out'
+              } ${!zoomable ? 'group-hover:scale-[1.03]' : ''}`}
+            />
 
-          {/* Interactive Pan & Zoom Toolbar */}
-          {zoomable && (
-            <div
-              className="absolute bottom-3 right-3 z-10 flex items-center gap-1 bg-white/95 border border-[#DCDCD6] p-1 shadow-sm"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <button
-                type="button"
-                aria-label="Thu nhỏ ảnh"
-                disabled={zoomScale <= 1}
-                onClick={() => adjustZoom(zoomScale - 0.6)}
-                className="h-7 w-7 flex items-center justify-center text-[#141413] hover:bg-[#EAEAE5] disabled:opacity-35 cursor-pointer"
+            {showVariantTag && activeVariant && (
+              <div className="pointer-events-none absolute bottom-3 left-3 bg-[#141413]/80 backdrop-blur-xs text-white px-2.5 py-1 flex items-center gap-2 text-[11px]">
+                <span
+                  className="w-2.5 h-2.5 border border-white/50 shrink-0"
+                  style={{ backgroundColor: activeVariant.swatchHex }}
+                />
+                <span className="truncate max-w-[170px]">{activeVariant.label}</span>
+              </div>
+            )}
+
+            {zoomable && (
+              <div
+                className="absolute bottom-3 right-3 z-10 flex items-center gap-1 bg-white/95 border border-[#DCDCD6] p-1 shadow-sm"
+                onClick={(e) => e.stopPropagation()}
               >
-                <Minus className="w-3.5 h-3.5" />
-              </button>
-              <span className="font-mono-tabular text-[11px] px-1.5 text-[#141413] min-w-[38px] text-center">
-                {zoomScale.toFixed(1)}×
-              </span>
-              <button
-                type="button"
-                aria-label="Phóng to ảnh"
-                disabled={zoomScale >= 3.2}
-                onClick={() => adjustZoom(zoomScale + 0.6)}
-                className="h-7 w-7 flex items-center justify-center text-[#141413] hover:bg-[#EAEAE5] disabled:opacity-35 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-              </button>
-              {zoomScale > 1 && (
                 <button
                   type="button"
-                  aria-label="Đặt lại góc nhìn"
-                  onClick={() => {
-                    setZoomScale(1);
-                    setPan({ x: 0, y: 0 });
-                  }}
-                  className="h-7 w-7 flex items-center justify-center text-[#1B43D6] hover:bg-[#EAEAE5] cursor-pointer"
+                  aria-label="Thu nhỏ ảnh"
+                  disabled={zoomScale <= 1}
+                  onClick={() => adjustZoom(zoomScale - 0.6)}
+                  className="h-7 w-7 flex items-center justify-center text-[#141413] hover:bg-[#EAEAE5] disabled:opacity-35 cursor-pointer"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
+                  <Minus className="w-3.5 h-3.5" />
                 </button>
-              )}
-            </div>
-          )}
-        </>
+                <span className="font-mono-tabular text-[11px] px-1.5 text-[#141413] min-w-[38px] text-center">
+                  {zoomScale.toFixed(1)}×
+                </span>
+                <button
+                  type="button"
+                  aria-label="Phóng to ảnh"
+                  disabled={zoomScale >= 3.2}
+                  onClick={() => adjustZoom(zoomScale + 0.6)}
+                  className="h-7 w-7 flex items-center justify-center text-[#141413] hover:bg-[#EAEAE5] disabled:opacity-35 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+                {zoomScale > 1 && (
+                  <button
+                    type="button"
+                    aria-label="Đặt lại góc nhìn"
+                    onClick={() => {
+                      setZoomScale(1);
+                      setPan({ x: 0, y: 0 });
+                    }}
+                    className="h-7 w-7 flex items-center justify-center text-[#1B43D6] hover:bg-[#EAEAE5] cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            )}
+          </>
+        )
       ) : (
         <div className="flex h-full w-full flex-col items-center justify-center bg-[#E7E7E1] p-6 text-center">
-          <span className="font-mono-tabular text-xs text-[#6B6B64]">{product.sku}</span>
-          <p className="mt-2 font-display text-xl text-[#141413]">{product.name}</p>
+          <span className="font-mono-tabular text-xs text-[#6B6B64] break-all">{product.sku}</span>
+          <p className="mt-2 font-display text-xl text-[#141413] line-clamp-2 break-words">
+            {product.name}
+          </p>
         </div>
       )}
     </div>

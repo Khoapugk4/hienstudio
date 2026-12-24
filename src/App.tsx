@@ -46,6 +46,7 @@ import { Header } from './components/Header';
 import { OrderTrackingModal } from './components/OrderTrackingModal';
 import { ProductCard } from './components/ProductCard';
 import { ProductDetailModal } from './components/ProductDetailModal';
+import { StorefrontHeroMedia } from './components/ProductVisual';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { ShopTheRoomSection } from './components/ShopTheRoomSection';
 import { useAuth } from './contexts/AuthContext';
@@ -357,10 +358,22 @@ export default function App() {
             compareAtPrice:
               data.compareAtPrice !== undefined ? Number(data.compareAtPrice) : undefined,
             image: data.image ? String(data.image) : undefined,
+            blueprintCode:
+              data.blueprintCode === 'ARCH-07' || data.blueprintCode === 'ARCH-08'
+                ? data.blueprintCode
+                : undefined,
             dimensions: data.dimensions ? String(data.dimensions) : undefined,
+            weight: data.weight ? String(data.weight) : undefined,
             leadTime: data.leadTime ? String(data.leadTime) : undefined,
+            careGuide: data.careGuide ? String(data.careGuide) : undefined,
             description: data.description ? String(data.description) : undefined,
+            craftStory: data.craftStory ? String(data.craftStory) : undefined,
             editionNote: data.editionNote ? String(data.editionNote) : undefined,
+            featuredRank:
+              typeof data.featuredRank === 'number' ? data.featuredRank : undefined,
+            materials: Array.isArray(data.materials)
+              ? data.materials.map(String).filter(Boolean)
+              : undefined,
             active: data.active !== false,
             isPublished: data.isPublished !== false,
             createdBy: data.createdBy ? String(data.createdBy) : undefined,
@@ -450,6 +463,12 @@ export default function App() {
           deletedVoucherCodes: deleted,
           announcementEnabled: Boolean(data.announcementEnabled),
           announcementText: String(data.announcementText || ''),
+          storeBrandName: data.storeBrandName ? String(data.storeBrandName) : undefined,
+          heroEyebrow: data.heroEyebrow ? String(data.heroEyebrow) : undefined,
+          heroTitle: data.heroTitle ? String(data.heroTitle) : undefined,
+          heroSubtitle: data.heroSubtitle ? String(data.heroSubtitle) : undefined,
+          heroImage: data.heroImage ? String(data.heroImage) : undefined,
+          heroCtaText: data.heroCtaText ? String(data.heroCtaText) : undefined,
           updatedByEmail: data.updatedByEmail ? String(data.updatedByEmail) : undefined,
           updatedAtIso: timestampToIso(data.updatedAt),
         });
@@ -507,10 +526,16 @@ export default function App() {
         price: ov.price ?? base.price,
         compareAtPrice: ov.compareAtPrice ?? base.compareAtPrice,
         image: ov.image || base.image,
+        blueprintCode: ov.blueprintCode ?? base.blueprintCode,
         dimensions: ov.dimensions ?? base.dimensions,
+        weight: ov.weight ?? base.weight,
         leadTime: ov.leadTime ?? base.leadTime,
+        careGuide: ov.careGuide ?? base.careGuide,
         description: ov.description ?? base.description,
+        craftStory: ov.craftStory ?? base.craftStory,
         editionNote: ov.editionNote ?? base.editionNote,
+        featuredRank: ov.featuredRank ?? base.featuredRank,
+        materials: ov.materials && ov.materials.length > 0 ? ov.materials : base.materials,
         active: ov.active ?? true,
         isPublished: ov.isPublished ?? true,
         createdBy: ov.createdBy,
@@ -544,18 +569,19 @@ export default function App() {
           price: ov.price ?? 2500000,
           compareAtPrice: ov.compareAtPrice,
           image: ov.image,
-          editionNote: ov.editionNote || 'Mới mở bán',
+          blueprintCode: ov.blueprintCode,
+          editionNote: ov.editionNote || undefined,
           active: ov.active ?? true,
           isPublished: ov.isPublished ?? true,
           createdBy: ov.createdBy,
-          featuredRank: 100 + idx,
-          materials: ['Gốm sa thạch'],
+          featuredRank: ov.featuredRank ?? 100 + idx,
+          materials: ov.materials && ov.materials.length > 0 ? ov.materials : ['Thủ công'],
           dimensions: ov.dimensions || 'Theo tiêu chuẩn xưởng',
-          weight: '2.0 kg',
+          weight: ov.weight || '2.0 kg',
           leadTime: ov.leadTime || 'Giao trong 2–4 ngày',
-          careGuide: 'Lau khô bằng khăn mềm.',
+          careGuide: ov.careGuide || 'Lau khô bằng khăn mềm.',
           description: ov.description || ov.subtitle || 'Sản phẩm chế tác giới hạn từ HIÊN STUDIO.',
-          craftStory: 'Sản xuất thủ công trực tiếp tại xưởng gia đình.',
+          craftStory: ov.craftStory || 'Sản xuất thủ công trực tiếp tại xưởng gia đình.',
           variants: applyLiveStock(ov.id!, rawVars),
           specs:
             ov.specs && ov.specs.length > 0
@@ -573,6 +599,24 @@ export default function App() {
     () => allProducts.filter((p) => p.active !== false && p.isPublished !== false),
     [allProducts],
   );
+
+  const dynamicCategories = useMemo(() => {
+    const set = new Set<string>(PRODUCT_CATEGORIES);
+    activeStoreProducts.forEach((p) => {
+      if (p.category?.trim()) set.add(p.category.trim());
+    });
+    return Array.from(set);
+  }, [activeStoreProducts]);
+
+  const dynamicMaterials = useMemo(() => {
+    const set = new Set<string>(MATERIAL_FILTERS);
+    activeStoreProducts.forEach((p) => {
+      p.materials?.forEach((m) => {
+        if (m?.trim()) set.add(m.trim());
+      });
+    });
+    return Array.from(set);
+  }, [activeStoreProducts]);
 
   // Public Reviews Listener
   useEffect(() => {
@@ -2647,22 +2691,33 @@ export default function App() {
     try {
       const payload: Record<string, unknown> = {
         id: prod.id,
-        sku: prod.sku.slice(0, 32),
-        name: prod.name.slice(0, 120),
-        subtitle: (prod.subtitle || '').slice(0, 200),
-        category: prod.category,
+        sku: prod.sku.slice(0, 64),
+        name: prod.name.slice(0, 300),
+        subtitle: (prod.subtitle || '').slice(0, 500),
+        category: prod.category.trim().slice(0, 80) || 'Danh mục chung',
         price: Math.max(0, Number(prod.price) || 0),
         ...(prod.compareAtPrice !== undefined
           ? { compareAtPrice: Math.max(0, Number(prod.compareAtPrice) || 0) }
           : {}),
-        ...(prod.image ? { image: prod.image.slice(0, 300) } : {}),
-        ...(prod.dimensions ? { dimensions: prod.dimensions.slice(0, 120) } : {}),
-        ...(prod.leadTime ? { leadTime: prod.leadTime.slice(0, 100) } : {}),
-        ...(prod.description ? { description: prod.description.slice(0, 1000) } : {}),
-        ...(prod.editionNote ? { editionNote: prod.editionNote.slice(0, 40) } : {}),
+        ...(prod.image ? { image: prod.image.slice(0, 2000) } : {}),
+        ...(prod.blueprintCode ? { blueprintCode: prod.blueprintCode } : {}),
+        ...(prod.dimensions ? { dimensions: prod.dimensions.slice(0, 240) } : {}),
+        ...(prod.weight ? { weight: prod.weight.slice(0, 80) } : {}),
+        ...(prod.leadTime ? { leadTime: prod.leadTime.slice(0, 200) } : {}),
+        ...(prod.careGuide ? { careGuide: prod.careGuide.slice(0, 2000) } : {}),
+        ...(prod.description ? { description: prod.description.slice(0, 10000) } : {}),
+        ...(prod.craftStory ? { craftStory: prod.craftStory.slice(0, 5000) } : {}),
+        ...(prod.editionNote ? { editionNote: prod.editionNote.slice(0, 120) } : {}),
+        featuredRank:
+          typeof prod.featuredRank === 'number' && Number.isFinite(prod.featuredRank)
+            ? Math.max(0, Math.round(prod.featuredRank))
+            : 99,
+        materials: Array.isArray(prod.materials)
+          ? prod.materials.map((m) => String(m).trim().slice(0, 80)).filter(Boolean).slice(0, 30)
+          : ['Thủ công'],
         active: prod.active !== false,
-        variants: prod.variants.slice(0, 10),
-        specs: prod.specs.slice(0, 12),
+        variants: prod.variants.slice(0, 100),
+        specs: prod.specs.slice(0, 60),
         updatedAt: serverTimestamp(),
       };
       if (isAdmin || isNew) {
@@ -2676,7 +2731,7 @@ export default function App() {
 
       // Reset soldCount counters so Admin's edited stock equals exact storefront stock
       if (isAdmin) {
-        for (const v of prod.variants.slice(0, 10)) {
+        for (const v of prod.variants.slice(0, 100)) {
           const saleKey = `${prod.id}__${v.id}`;
           if ((salesByKey[saleKey] ?? 0) > 0) {
             await updateDoc(doc(db, 'product_sales', saleKey), {
@@ -2728,23 +2783,29 @@ export default function App() {
         doc(db, 'products', p.id),
         {
           id: p.id,
-          sku: p.sku.slice(0, 32),
-          name: p.name.slice(0, 120),
-          subtitle: (p.subtitle || '').slice(0, 200),
+          sku: p.sku.slice(0, 64),
+          name: p.name.slice(0, 300),
+          subtitle: (p.subtitle || '').slice(0, 500),
           category: p.category,
           price: p.price,
           ...(p.compareAtPrice !== undefined ? { compareAtPrice: p.compareAtPrice } : {}),
-          ...(p.image ? { image: p.image.slice(0, 300) } : {}),
-          dimensions: p.dimensions.slice(0, 120),
-          leadTime: p.leadTime.slice(0, 100),
-          description: p.description.slice(0, 1000),
-          ...(p.editionNote ? { editionNote: p.editionNote.slice(0, 40) } : {}),
+          ...(p.image ? { image: p.image.slice(0, 2000) } : {}),
+          ...(p.blueprintCode ? { blueprintCode: p.blueprintCode } : {}),
+          dimensions: p.dimensions.slice(0, 240),
+          weight: (p.weight || '2.0 kg').slice(0, 80),
+          leadTime: p.leadTime.slice(0, 200),
+          careGuide: (p.careGuide || '').slice(0, 2000),
+          description: p.description.slice(0, 10000),
+          craftStory: (p.craftStory || '').slice(0, 5000),
+          ...(p.editionNote ? { editionNote: p.editionNote.slice(0, 120) } : {}),
+          featuredRank: p.featuredRank ?? 99,
+          materials: (p.materials || []).slice(0, 30),
           active: true,
           isPublished: true,
           createdBy: user.uid,
           createdAt: serverTimestamp(),
-          variants: p.variants.slice(0, 10),
-          specs: p.specs.slice(0, 12),
+          variants: p.variants.slice(0, 100),
+          specs: p.specs.slice(0, 60),
           updatedAt: serverTimestamp(),
         },
         { merge: true },
@@ -2771,6 +2832,12 @@ export default function App() {
     deletedVoucherCodes?: string[];
     announcementEnabled?: boolean;
     announcementText?: string;
+    storeBrandName?: string;
+    heroEyebrow?: string;
+    heroTitle?: string;
+    heroSubtitle?: string;
+    heroImage?: string;
+    heroCtaText?: string;
   }) => {
     if (!isAdmin) return;
     const path = 'store_settings/default';
@@ -2787,7 +2854,33 @@ export default function App() {
       patch.announcementText ?? storeSettings.announcementText
     )
       .trim()
+      .slice(0, 500);
+    const nextBrandName = (
+      patch.storeBrandName ?? storeSettings.storeBrandName ?? ''
+    )
+      .trim()
+      .slice(0, 120);
+    const nextHeroEyebrow = (
+      patch.heroEyebrow ?? storeSettings.heroEyebrow ?? ''
+    )
+      .trim()
+      .slice(0, 160);
+    const nextHeroTitle = (patch.heroTitle ?? storeSettings.heroTitle ?? '')
+      .trim()
       .slice(0, 240);
+    const nextHeroSubtitle = (
+      patch.heroSubtitle ?? storeSettings.heroSubtitle ?? ''
+    )
+      .trim()
+      .slice(0, 600);
+    const nextHeroImage = (patch.heroImage ?? storeSettings.heroImage ?? '')
+      .trim()
+      .slice(0, 2000);
+    const nextHeroCtaText = (
+      patch.heroCtaText ?? storeSettings.heroCtaText ?? ''
+    )
+      .trim()
+      .slice(0, 120);
 
     try {
       await setDoc(doc(db, 'store_settings', 'default'), {
@@ -2795,6 +2888,12 @@ export default function App() {
         deletedVoucherCodes: nextDeleted,
         announcementEnabled: nextAnnouncementEnabled,
         announcementText: nextAnnouncementText,
+        storeBrandName: nextBrandName,
+        heroEyebrow: nextHeroEyebrow,
+        heroTitle: nextHeroTitle,
+        heroSubtitle: nextHeroSubtitle,
+        heroImage: nextHeroImage,
+        heroCtaText: nextHeroCtaText,
         ...(user?.email ? { updatedByEmail: user.email.slice(0, 160) } : {}),
         updatedAt: serverTimestamp(),
       });
@@ -2802,7 +2901,7 @@ export default function App() {
         action: 'SETTINGS_UPDATED',
         targetType: 'SETTINGS',
         targetId: 'default',
-        summary: 'Cập nhật cấu hình cửa hàng & danh sách ưu đãi',
+        summary: 'Cập nhật cấu hình giao diện, thương hiệu & ưu đãi',
       });
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, path);
@@ -3318,6 +3417,7 @@ export default function App() {
     <div id="top" className="min-h-screen flex flex-col bg-[#F4F4F1] text-[#141413] overflow-x-clip">
       {/* Dynamic Role-Aware Top Navigation Bar */}
       <Header
+        brandName={storeSettings.storeBrandName}
         cartCount={cartCount}
         isSignedIn={Boolean(user)}
         role={isAdmin ? 'admin' : authRole}
@@ -3519,6 +3619,8 @@ export default function App() {
                   products={allProducts}
                   orders={adminOrders}
                   ordersLoading={false}
+                  storeSettings={storeSettings}
+                  onSaveStoreSettings={handleSaveStoreSettings}
                   onSaveProduct={handleSaveProductOverride}
                   onDeleteProduct={handleDeleteProduct}
                   onTogglePublishProduct={handleTogglePublishProduct}
@@ -3547,16 +3649,17 @@ export default function App() {
             {/* SECTION 1: Editorial Storefront Hero */}
             <section className="mx-auto max-w-[1320px] px-4 sm:px-8 pt-8 pb-10 sm:pt-10 sm:pb-14">
               <div className="grid grid-cols-1 lg:grid-cols-12 border border-[#DCDCD6] bg-white items-stretch">
-                <div className="lg:col-span-5 p-8 sm:p-11 flex flex-col justify-between gap-8 border-b lg:border-b-0 lg:border-r border-[#DCDCD6]">
-                  <div>
-                    <p className="text-xs font-medium tracking-wider text-[#5A5A54]">
-                      Sài Gòn &amp; Gia Lâm
+                <div className="lg:col-span-5 p-8 sm:p-11 flex flex-col justify-between gap-8 border-b lg:border-b-0 lg:border-r border-[#DCDCD6] min-w-0">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium tracking-wider text-[#5A5A54] break-words">
+                      {storeSettings.heroEyebrow?.trim() || 'Sài Gòn & Gia Lâm'}
                     </p>
-                    <h1 className="mt-3 font-display text-[clamp(2.2rem,3.8vw,3.5rem)] font-semibold leading-[1.08] tracking-tight text-[#141413] text-balance">
-                      Ánh sáng, đất nung và cấu trúc tĩnh lặng.
+                    <h1 className="mt-3 font-display text-[clamp(2.2rem,3.8vw,3.5rem)] font-semibold leading-[1.08] tracking-tight text-[#141413] text-balance break-words">
+                      {storeSettings.heroTitle?.trim() || 'Ánh sáng, đất nung và cấu trúc tĩnh lặng.'}
                     </h1>
-                    <p className="mt-4 text-[15px] text-[#4A4A44] leading-relaxed max-w-md">
-                      Đèn kiến trúc, gốm sa thạch nung khử và nội thất gỗ mộng rời chế tác thủ công tại xưởng.
+                    <p className="mt-4 text-[15px] text-[#4A4A44] leading-relaxed max-w-md break-words whitespace-pre-line">
+                      {storeSettings.heroSubtitle?.trim() ||
+                        'Đèn kiến trúc, gốm sa thạch nung khử và nội thất gỗ mộng rời chế tác thủ công tại xưởng.'}
                     </p>
                   </div>
 
@@ -3569,7 +3672,7 @@ export default function App() {
                       }}
                       className="min-h-[44px] px-6 py-3 bg-[#141413] text-white text-sm font-medium hover:bg-[#1B43D6] transition-colors inline-flex items-center gap-2 whitespace-nowrap"
                     >
-                      <span>Khám phá bộ sưu tập</span>
+                      <span>{storeSettings.heroCtaText?.trim() || 'Khám phá bộ sưu tập'}</span>
                       <ArrowRight className="w-4 h-4" />
                     </a>
                     <button
@@ -3582,11 +3685,14 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="lg:col-span-7 bg-[#EAEAE5] min-h-[280px] sm:min-h-[400px]">
-                  <img
-                    src="/src/assets/images/hero_atelier_lamp_1796780157551.jpg"
-                    alt="Đèn Bàn Nếp Gấp Nori 01 trong không gian trưng bày đá vôi"
-                    referrerPolicy="no-referrer"
+                <div className="lg:col-span-7 bg-[#EAEAE5] min-h-[280px] sm:min-h-[400px] overflow-hidden">
+                  <StorefrontHeroMedia
+                    src={storeSettings.heroImage}
+                    fallbackSrc="/src/assets/images/hero_atelier_lamp_1796780157551.jpg"
+                    alt={
+                      storeSettings.heroTitle?.trim() ||
+                      'Đèn Bàn Nếp Gấp Nori 01 trong không gian trưng bày đá vôi'
+                    }
                     className="w-full h-full object-cover aspect-[16/9]"
                   />
                 </div>
@@ -3648,7 +3754,7 @@ export default function App() {
               {/* Filter Toolbar: Category Tabs + Material + Price + Stock */}
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Danh mục sản phẩm">
-                  {PRODUCT_CATEGORIES.map((category) => {
+                  {dynamicCategories.map((category) => {
                     const active = selectedCategory === category;
                     return (
                       <button
@@ -3680,7 +3786,7 @@ export default function App() {
                     aria-label="Lọc theo chất liệu"
                     className="h-10 px-3 bg-white border border-[#DCDCD6] text-xs font-medium text-[#141413] cursor-pointer"
                   >
-                    {MATERIAL_FILTERS.map((mat) => (
+                    {dynamicMaterials.map((mat) => (
                       <option key={mat} value={mat}>
                         {mat}
                       </option>

@@ -1,4 +1,4 @@
-export type ProductCategory =
+export type DefaultProductCategory =
   | 'Tất cả'
   | 'Đèn kiến trúc'
   | 'Gốm thủ công'
@@ -8,6 +8,8 @@ export type ProductCategory =
   | 'Tranh & Điêu khắc'
   | 'Gương & Phụ kiện tường'
   | 'Hương & Nến thơm';
+
+export type ProductCategory = DefaultProductCategory | (string & {});
 
 export interface ProductVariant {
   id: string;
@@ -22,6 +24,24 @@ export interface ProductVariant {
 export interface ProductSpec {
   label: string;
   value: string;
+}
+
+export type ProductMediaStorageType = 'url' | 'embed' | 'firestore_chunked';
+
+export interface ProductMediaItem {
+  id: string;
+  productId: string;
+  kind: 'image' | 'video';
+  name: string;
+  mimeType: string;
+  size: number;
+  storageType: ProductMediaStorageType;
+  url?: string;
+  mediaId?: string;
+  chunkCount?: number;
+  caption?: string;
+  sortOrder: number;
+  createdAtIso?: string;
 }
 
 export interface Product {
@@ -317,6 +337,12 @@ export interface StoreSettingsRecord {
   deletedVoucherCodes: string[];
   announcementEnabled: boolean;
   announcementText: string;
+  storeBrandName?: string;
+  heroEyebrow?: string;
+  heroTitle?: string;
+  heroSubtitle?: string;
+  heroImage?: string;
+  heroCtaText?: string;
   updatedByEmail?: string;
   updatedAtIso: string;
 }

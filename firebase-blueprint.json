@@ -147,30 +147,68 @@
     },
     "ProductOverride": {
       "title": "ProductOverride",
-      "description": "Admin-managed catalog products, pricing, descriptions, and variant stock levels.",
+      "description": "Admin-managed catalog products with unrestricted categories, pricing, rich editorial fields, variants, and specs.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "sku": { "type": "string", "minLength": 2, "maxLength": 32 },
-        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
-        "subtitle": { "type": "string", "maxLength": 200 },
-        "category": { "type": "string", "enum": ["Đèn kiến trúc", "Gốm thủ công", "Nội thất gỗ", "Vật phẩm bàn trà", "Dệt & Chăn gối", "Tranh & Điêu khắc", "Gương & Phụ kiện tường", "Hương & Nến thơm"] },
+        "sku": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "subtitle": { "type": "string", "maxLength": 500 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
         "price": { "type": "number" },
         "compareAtPrice": { "type": "number" },
-        "image": { "type": "string", "maxLength": 300 },
-        "dimensions": { "type": "string", "maxLength": 120 },
-        "leadTime": { "type": "string", "maxLength": 100 },
-        "description": { "type": "string", "maxLength": 1000 },
-        "editionNote": { "type": "string", "maxLength": 40 },
+        "image": { "type": "string", "maxLength": 2000 },
+        "blueprintCode": { "type": "string", "maxLength": 16 },
+        "dimensions": { "type": "string", "maxLength": 240 },
+        "weight": { "type": "string", "maxLength": 80 },
+        "leadTime": { "type": "string", "maxLength": 200 },
+        "careGuide": { "type": "string", "maxLength": 2000 },
+        "description": { "type": "string", "maxLength": 10000 },
+        "craftStory": { "type": "string", "maxLength": 5000 },
+        "editionNote": { "type": "string", "maxLength": 120 },
+        "featuredRank": { "type": "number" },
+        "materials": { "type": "array", "description": "Bounded material tags list (0..30)." },
         "active": { "type": "boolean" },
         "isPublished": { "type": "boolean" },
         "createdBy": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
-        "variants": { "type": "array", "description": "Bounded variant list (1..10)." },
-        "specs": { "type": "array", "description": "Bounded spec list (0..12)." },
+        "variants": { "type": "array", "description": "Product variant list (1..100)." },
+        "specs": { "type": "array", "description": "Product specification rows (0..60)." },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "sku", "name", "category", "price", "active", "variants", "updatedAt"]
+    },
+    "ProductMedia": {
+      "title": "ProductMedia",
+      "description": "Metadata for unlimited product gallery images and videos (URL, embed, or chunked Firestore storage).",
+      "type": "object",
+      "properties": {
+        "mediaId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["image", "video"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "mimeType": { "type": "string", "maxLength": 120 },
+        "size": { "type": "number" },
+        "storageType": { "type": "string", "enum": ["url", "embed", "firestore_chunked"] },
+        "url": { "type": "string", "maxLength": 2000 },
+        "chunkCount": { "type": "number" },
+        "caption": { "type": "string", "maxLength": 300 },
+        "sortOrder": { "type": "number" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["mediaId", "productId", "kind", "name", "mimeType", "size", "storageType", "sortOrder", "userId", "createdAt"]
+    },
+    "ProductMediaChunk": {
+      "title": "ProductMediaChunk",
+      "description": "Base64 slice of an uploaded product image or video with no total size or duration cap.",
+      "type": "object",
+      "properties": {
+        "index": { "type": "number" },
+        "data": { "type": "string", "maxLength": 700000 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["index", "data", "userId"]
     },
     "ProductSale": {
       "title": "ProductSale",
@@ -322,13 +360,19 @@
     },
     "StoreSettings": {
       "title": "StoreSettings",
-      "description": "Persistent storefront configuration, disabled default vouchers, and announcement banner.",
+      "description": "Persistent storefront configuration, disabled default vouchers, hero customization, and announcement banner.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "deletedVoucherCodes": { "type": "array", "description": "Default voucher codes deactivated by Admin (max 50)." },
         "announcementEnabled": { "type": "boolean" },
-        "announcementText": { "type": "string", "maxLength": 240 },
+        "announcementText": { "type": "string", "maxLength": 500 },
+        "storeBrandName": { "type": "string", "maxLength": 120 },
+        "heroEyebrow": { "type": "string", "maxLength": 160 },
+        "heroTitle": { "type": "string", "maxLength": 300 },
+        "heroSubtitle": { "type": "string", "maxLength": 600 },
+        "heroImage": { "type": "string", "maxLength": 2000 },
+        "heroCtaText": { "type": "string", "maxLength": 120 },
         "updatedByEmail": { "type": "string", "maxLength": 160 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -458,7 +502,15 @@
     },
     "/products/{productId}": {
       "schema": { "$ref": "#/entities/ProductOverride" },
-      "description": "Admin-managed product pricing, stock, and availability."
+      "description": "Admin-managed product pricing, stock, rich descriptions, variants, specs, and availability."
+    },
+    "/products/{productId}/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/ProductMedia" },
+      "description": "Unlimited ordered gallery images and videos attached to a product."
+    },
+    "/products/{productId}/media/{mediaId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/ProductMediaChunk" },
+      "description": "Bounded binary chunks for uploaded product images and videos of any size or duration."
     },
     "/product_sales/{saleKey}": {
       "schema": { "$ref": "#/entities/ProductSale" },

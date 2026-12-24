@@ -2,7 +2,7 @@ import { BellRing, Check, GitCompare, Heart, Minus, Plus, Star, X } from 'lucide
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatShortDate, formatVnd } from '../lib/format';
 import type { Product, ProductReview } from '../types/store';
-import { ProductVisual } from './ProductVisual';
+import { ProductGallery } from './ProductGallery';
 
 interface ProductDetailModalProps {
   product: Product | null;
@@ -231,7 +231,7 @@ export function ProductDetailModal({
         <div className="grid grid-cols-1 lg:grid-cols-12 border-b border-[#DCDCD6]">
           {/* Left Visual Column */}
           <div className="lg:col-span-7 bg-white p-6 sm:p-8 border-b lg:border-b-0 lg:border-r border-[#DCDCD6]">
-            <ProductVisual
+            <ProductGallery
               product={product}
               activeVariant={activeVariant}
               aspectClass="aspect-[4/3]"
@@ -241,7 +241,7 @@ export function ProductDetailModal({
               <span>
                 {product.blueprintCode
                   ? 'Bản vẽ kỹ thuật kiến trúc kèm hồ sơ chế tác'
-                  : 'Nhấp hoặc dùng nút +/- để phóng to, kéo ảnh để di chuyển vùng quan sát'}
+                  : 'Nhấp hoặc dùng nút +/- để phóng to, kéo ảnh hoặc mở toàn màn hình'}
               </span>
               <span className="font-mono-tabular">Kích thước: {product.dimensions}</span>
             </div>
@@ -323,10 +323,12 @@ export function ProductDetailModal({
                 </span>
               </div>
 
-              <h2 className="mt-2 font-display text-3xl sm:text-4xl font-semibold text-[#141413] leading-tight">
+              <h2 className="mt-2 font-display text-3xl sm:text-4xl font-semibold text-[#141413] leading-tight break-words">
                 {product.name}
               </h2>
-              <p className="mt-2 text-sm text-[#5A5A54] leading-relaxed">{product.description}</p>
+              <p className="mt-2 text-sm text-[#5A5A54] leading-relaxed break-words whitespace-pre-line">
+                {product.description}
+              </p>
 
               {/* Price Block */}
               <div className="mt-6 pb-6 border-b border-[#DCDCD6] flex items-baseline gap-3">

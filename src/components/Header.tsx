@@ -5,6 +5,7 @@ import type { UserRole } from '../types/store';
 import { NotificationBell } from './NotificationBell';
 
 interface HeaderProps {
+  brandName?: string;
   cartCount: number;
   isSignedIn: boolean;
   role: UserRole;
@@ -19,6 +20,7 @@ interface NavItem {
 }
 
 export function Header({
+  brandName,
   cartCount,
   isSignedIn,
   role,
@@ -78,9 +80,9 @@ export function Header({
         <Link
           to="/"
           onClick={() => setMobileMenuOpen(false)}
-          className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-[#141413] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1B43D6]"
+          className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-[#141413] whitespace-nowrap shrink-0 max-w-[200px] sm:max-w-[280px] truncate focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1B43D6]"
         >
-          HIÊN STUDIO
+          {brandName?.trim() || 'HIÊN STUDIO'}
         </Link>
 
         {/* Zone 2: Dynamic Role-Aware Single-Line Nav Links */}

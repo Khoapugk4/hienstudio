@@ -39,6 +39,24 @@ export function ExplorePage({
     [products],
   );
 
+  const dynamicCategories = useMemo(() => {
+    const set = new Set<string>(PRODUCT_CATEGORIES);
+    publicProducts.forEach((p) => {
+      if (p.category?.trim()) set.add(p.category.trim());
+    });
+    return Array.from(set);
+  }, [publicProducts]);
+
+  const dynamicMaterials = useMemo(() => {
+    const set = new Set<string>(MATERIAL_FILTERS);
+    publicProducts.forEach((p) => {
+      p.materials?.forEach((m) => {
+        if (m?.trim()) set.add(m.trim());
+      });
+    });
+    return Array.from(set);
+  }, [publicProducts]);
+
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = publicProducts.filter((p) => {
@@ -99,7 +117,7 @@ export function ExplorePage({
       {/* Category & Material Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Danh mục">
-          {PRODUCT_CATEGORIES.map((cat) => {
+          {dynamicCategories.map((cat) => {
             const active = category === cat;
             return (
               <button
@@ -126,7 +144,7 @@ export function ExplorePage({
           aria-label="Lọc theo chất liệu"
           className="w-full sm:w-auto h-10 px-3 bg-white border border-[#DCDCD6] text-xs font-medium text-[#141413] cursor-pointer"
         >
-          {MATERIAL_FILTERS.map((mat) => (
+          {dynamicMaterials.map((mat) => (
             <option key={mat} value={mat}>
               {mat}
             </option>

@@ -116,8 +116,8 @@ export function StaffWorkspacePage({
       onToast('Giá bán phải là số hợp lệ lớn hơn hoặc bằng 0.');
       return;
     }
-    if (cleanImage.length > 300) {
-      onToast('Đường dẫn hình ảnh tối đa 300 ký tự.');
+    if (cleanImage.length > 2000) {
+      onToast('Đường dẫn hình ảnh tối đa 2000 ký tự.');
       return;
     }
 
@@ -140,17 +140,20 @@ export function StaffWorkspacePage({
           ];
       const payload: Product = {
         id,
-        sku: cleanSku.slice(0, 32),
-        name: cleanName.slice(0, 120),
-        subtitle: fSubtitle.trim().slice(0, 200),
-        category: fCategory,
+        sku: cleanSku.slice(0, 64),
+        name: cleanName.slice(0, 300),
+        subtitle: fSubtitle.trim().slice(0, 500),
+        category: fCategory.trim() || 'Danh mục chung',
         price: Math.round(parsedPrice),
+        compareAtPrice: editingProduct?.compareAtPrice,
         image: cleanImage || editingProduct?.image,
-        dimensions: fDimensions.trim() || 'Theo tiêu chuẩn xưởng',
+        blueprintCode: editingProduct?.blueprintCode,
+        editionNote: editingProduct?.editionNote,
+        dimensions: fDimensions.trim().slice(0, 240) || 'Theo tiêu chuẩn xưởng',
         weight: editingProduct?.weight || '2.0 kg',
         leadTime: editingProduct?.leadTime || 'Giao trong 2–4 ngày',
         careGuide: editingProduct?.careGuide || 'Lau khô bằng khăn mềm.',
-        description: fDescription.trim().slice(0, 1000) || fSubtitle.trim(),
+        description: fDescription.trim().slice(0, 10000) || fSubtitle.trim(),
         craftStory: editingProduct?.craftStory || 'Chế tác thủ công tại xưởng HIÊN STUDIO.',
         active: editingProduct?.active !== false,
         isPublished: editingProduct?.isPublished !== false,
@@ -595,19 +598,17 @@ export function StaffWorkspacePage({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="text-xs font-medium">Danh mục</label>
-                  <select
+                  <input
+                    list="staff-category-options"
                     value={fCategory}
-                    onChange={(e) =>
-                      setFCategory(e.target.value as Exclude<ProductCategory, 'Tất cả'>)
-                    }
+                    onChange={(e) => setFCategory(e.target.value)}
                     className="w-full h-10 px-3 border border-[#DCDCD6] text-xs bg-white"
-                  >
+                  />
+                  <datalist id="staff-category-options">
                     {CATEGORIES.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
+                      <option key={c} value={c} />
                     ))}
-                  </select>
+                  </datalist>
                 </div>
                 <div className="space-y-1">
                   <label className="text-xs font-medium">Giá bán (VNĐ) *</label>

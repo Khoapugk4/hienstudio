@@ -247,33 +247,74 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'sku', 'name', 'category', 'price', 'active', 'variants', 'updatedAt'])
         && data.keys().hasOnly([
           'id', 'sku', 'name', 'subtitle', 'category', 'price',
-          'compareAtPrice', 'image', 'dimensions', 'leadTime', 'description',
-          'editionNote', 'active', 'isPublished', 'createdBy', 'createdAt',
-          'variants', 'specs', 'updatedAt'
+          'compareAtPrice', 'image', 'blueprintCode', 'dimensions', 'weight',
+          'leadTime', 'careGuide', 'description', 'craftStory', 'editionNote',
+          'featuredRank', 'materials', 'active', 'isPublished', 'createdBy',
+          'createdAt', 'variants', 'specs', 'updatedAt'
         ])
         && data.id is string && data.id == productId
-        && data.sku is string && data.sku.size() >= 2 && data.sku.size() <= 32
-        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
-        && (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 200))
-        && data.category in [
-          'Đèn kiến trúc', 'Gốm thủ công', 'Nội thất gỗ', 'Vật phẩm bàn trà',
-          'Dệt & Chăn gối', 'Tranh & Điêu khắc', 'Gương & Phụ kiện tường', 'Hương & Nến thơm'
-        ]
-        && data.price is number && data.price >= 0 && data.price <= 2000000000
-        && (!('compareAtPrice' in data) || (data.compareAtPrice is number && data.compareAtPrice >= 0 && data.compareAtPrice <= 2000000000))
-        && (!('image' in data) || (data.image is string && data.image.size() <= 300))
-        && (!('dimensions' in data) || (data.dimensions is string && data.dimensions.size() <= 120))
-        && (!('leadTime' in data) || (data.leadTime is string && data.leadTime.size() <= 100))
-        && (!('description' in data) || (data.description is string && data.description.size() <= 1000))
-        && (!('editionNote' in data) || (data.editionNote is string && data.editionNote.size() <= 40))
+        && data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 64
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 300
+        && (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 500))
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && data.price is number && data.price >= 0 && data.price <= 20000000000
+        && (!('compareAtPrice' in data) || (data.compareAtPrice is number && data.compareAtPrice >= 0 && data.compareAtPrice <= 20000000000))
+        && (!('image' in data) || (data.image is string && data.image.size() <= 2000))
+        && (!('blueprintCode' in data) || (data.blueprintCode is string && data.blueprintCode in ['', 'ARCH-07', 'ARCH-08']))
+        && (!('dimensions' in data) || (data.dimensions is string && data.dimensions.size() <= 240))
+        && (!('weight' in data) || (data.weight is string && data.weight.size() <= 80))
+        && (!('leadTime' in data) || (data.leadTime is string && data.leadTime.size() <= 200))
+        && (!('careGuide' in data) || (data.careGuide is string && data.careGuide.size() <= 2000))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 10000))
+        && (!('craftStory' in data) || (data.craftStory is string && data.craftStory.size() <= 5000))
+        && (!('editionNote' in data) || (data.editionNote is string && data.editionNote.size() <= 120))
+        && (!('featuredRank' in data) || (data.featuredRank is number && data.featuredRank >= 0 && data.featuredRank <= 100000))
+        && (!('materials' in data) || (
+          data.materials is list
+          && data.materials.size() <= 30
+          && (data.materials.size() == 0 || (data.materials[0] is string && data.materials[0].size() <= 80))
+        ))
         && data.active is bool
         && (!('isPublished' in data) || data.isPublished is bool)
         && (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 128))
         && (!('createdAt' in data) || data.createdAt is timestamp)
-        && data.variants is list && data.variants.size() >= 1 && data.variants.size() <= 10
+        && data.variants is list && data.variants.size() >= 1 && data.variants.size() <= 100
         && data.variants[0] is map
-        && (!('specs' in data) || (data.specs is list && data.specs.size() <= 12))
+        && (!('specs' in data) || (data.specs is list && data.specs.size() <= 60))
         && data.updatedAt is timestamp;
+    }
+
+    function isValidProductMediaMeta(data, productId, mediaId) {
+      return data.keys().hasAll([
+          'mediaId', 'productId', 'kind', 'name', 'mimeType', 'size',
+          'storageType', 'sortOrder', 'userId', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'mediaId', 'productId', 'kind', 'name', 'mimeType', 'size',
+          'storageType', 'url', 'chunkCount', 'caption', 'sortOrder',
+          'userId', 'createdAt'
+        ])
+        && data.mediaId is string && data.mediaId == mediaId && isValidId(data.mediaId)
+        && data.productId is string && data.productId == productId && isValidId(data.productId)
+        && data.kind in ['image', 'video']
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 240
+        && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 120
+        && data.size is number && data.size >= 0
+        && data.storageType in ['url', 'embed', 'firestore_chunked']
+        && (!('url' in data) || (data.url is string && data.url.size() <= 2000))
+        && (!('chunkCount' in data) || (data.chunkCount is int && data.chunkCount >= 1))
+        && (!('caption' in data) || (data.caption is string && data.caption.size() <= 300))
+        && data.sortOrder is number
+        && data.userId is string && isValidId(data.userId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidProductMediaChunk(data) {
+      return data.keys().hasAll(['index', 'data', 'userId'])
+        && data.keys().hasOnly(['index', 'data', 'userId'])
+        && data.index is int && data.index >= 0
+        && data.data is string && data.data.size() <= 700000
+        && data.userId is string && isValidId(data.userId);
     }
 
     function isValidProductSale(data) {
@@ -491,14 +532,21 @@ service cloud.firestore {
           'id', 'deletedVoucherCodes', 'announcementEnabled', 'announcementText', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'id', 'deletedVoucherCodes', 'announcementEnabled',
-          'announcementText', 'updatedByEmail', 'updatedAt'
+          'id', 'deletedVoucherCodes', 'announcementEnabled', 'announcementText',
+          'storeBrandName', 'heroEyebrow', 'heroTitle', 'heroSubtitle',
+          'heroImage', 'heroCtaText', 'updatedByEmail', 'updatedAt'
         ])
         && data.id is string && data.id == settingId && isValidId(data.id)
         && data.deletedVoucherCodes is list && data.deletedVoucherCodes.size() <= 50
         && (data.deletedVoucherCodes.size() == 0 || (data.deletedVoucherCodes[0] is string && data.deletedVoucherCodes[0].size() <= 32))
         && data.announcementEnabled is bool
-        && data.announcementText is string && data.announcementText.size() <= 240
+        && data.announcementText is string && data.announcementText.size() <= 500
+        && (!('storeBrandName' in data) || (data.storeBrandName is string && data.storeBrandName.size() <= 120))
+        && (!('heroEyebrow' in data) || (data.heroEyebrow is string && data.heroEyebrow.size() <= 160))
+        && (!('heroTitle' in data) || (data.heroTitle is string && data.heroTitle.size() <= 300))
+        && (!('heroSubtitle' in data) || (data.heroSubtitle is string && data.heroSubtitle.size() <= 600))
+        && (!('heroImage' in data) || (data.heroImage is string && data.heroImage.size() <= 2000))
+        && (!('heroCtaText' in data) || (data.heroCtaText is string && data.heroCtaText.size() <= 120))
         && (!('updatedByEmail' in data) || (data.updatedByEmail is string && data.updatedByEmail.size() <= 160))
         && data.updatedAt is timestamp;
     }
@@ -894,12 +942,51 @@ service cloud.firestore {
             isStaff()
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'sku', 'name', 'subtitle', 'category', 'price',
-              'compareAtPrice', 'image', 'dimensions', 'leadTime', 'description',
-              'editionNote', 'active', 'variants', 'specs', 'updatedAt'
+              'compareAtPrice', 'image', 'blueprintCode', 'dimensions', 'weight',
+              'leadTime', 'careGuide', 'description', 'craftStory', 'editionNote',
+              'featuredRank', 'materials', 'active', 'variants', 'specs', 'updatedAt'
             ])
           )
         );
       allow delete: if isAdmin() && isValidId(productId);
+
+      // Unlimited product gallery images & videos (public read, Staff/Admin write)
+      match /media/{mediaId} {
+        allow get: if isValidId(productId) && isValidId(mediaId);
+        allow list: if true;
+        allow create: if isStaffOrAdmin()
+          && isValidId(productId)
+          && isValidId(mediaId)
+          && isValidProductMediaMeta(incoming(), productId, mediaId)
+          && incoming().userId == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow update: if isStaffOrAdmin()
+          && isValidId(productId)
+          && isValidId(mediaId)
+          && isValidProductMediaMeta(incoming(), productId, mediaId)
+          && incoming().mediaId == existing().mediaId
+          && incoming().productId == existing().productId
+          && incoming().createdAt == existing().createdAt
+          && (
+            isAdmin()
+            || incoming().diff(existing()).affectedKeys().hasOnly(['caption', 'sortOrder', 'name'])
+          );
+        allow delete: if isStaffOrAdmin() && isValidId(productId) && isValidId(mediaId);
+
+        match /chunks/{chunkId} {
+          allow get: if isValidId(productId) && isValidId(mediaId) && isValidId(chunkId);
+          allow list: if true;
+          allow create: if isStaffOrAdmin()
+            && isValidId(productId)
+            && isValidId(mediaId)
+            && isValidId(chunkId)
+            && isValidProductMediaChunk(incoming())
+            && incoming().userId == request.auth.uid
+            && exists(/databases/$(database)/documents/products/$(productId)/media/$(mediaId));
+          allow update: if false;
+          allow delete: if isStaffOrAdmin() && isValidId(productId) && isValidId(mediaId) && isValidId(chunkId);
+        }
+      }
     }
 
     // 6. Variant Sold Counters (Public Read, Bounded Atomic Active User Updates)

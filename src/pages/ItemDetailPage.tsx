@@ -2,6 +2,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { ArrowLeft, Heart, ShoppingBag } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ProductGallery } from '../components/ProductGallery';
 import { db } from '../lib/firebase';
 import { formatDateTime, formatVnd } from '../lib/format';
 import type { Product, ProductReview } from '../types/store';
@@ -68,17 +69,24 @@ export function ItemDetailPage({
           price: Number(d.price || 0),
           compareAtPrice: d.compareAtPrice ? Number(d.compareAtPrice) : undefined,
           image: d.image ? String(d.image) : undefined,
+          blueprintCode:
+            d.blueprintCode === 'ARCH-07' || d.blueprintCode === 'ARCH-08'
+              ? d.blueprintCode
+              : undefined,
           dimensions: String(d.dimensions || 'Theo tiêu chuẩn xưởng'),
-          weight: '2.0 kg',
+          weight: String(d.weight || '2.0 kg'),
           leadTime: String(d.leadTime || 'Giao trong 2–4 ngày'),
-          careGuide: 'Lau khô bằng khăn mềm.',
+          careGuide: String(d.careGuide || 'Lau khô bằng khăn mềm.'),
           description: String(d.description || ''),
-          craftStory: 'Chế tác thủ công trực tiếp tại xưởng HIÊN STUDIO.',
+          craftStory: String(d.craftStory || 'Chế tác thủ công trực tiếp tại xưởng HIÊN STUDIO.'),
           editionNote: d.editionNote ? String(d.editionNote) : undefined,
           active: d.active !== false,
           isPublished: d.isPublished !== false,
-          featuredRank: 99,
-          materials: ['Gốm sa thạch'],
+          featuredRank: typeof d.featuredRank === 'number' ? d.featuredRank : 99,
+          materials:
+            Array.isArray(d.materials) && d.materials.length > 0
+              ? d.materials.map(String)
+              : ['Thủ công'],
           variants: Array.isArray(d.variants) ? (d.variants as Product['variants']) : [],
           specs: Array.isArray(d.specs) ? (d.specs as Product['specs']) : [],
           baseRating: 5,
@@ -141,7 +149,6 @@ export function ItemDetailPage({
     );
   }
 
-  const displayImage = activeVariant?.image || matchedProduct.image;
   const displayPrice = matchedProduct.price + (activeVariant?.priceDelta ?? 0);
   const stock = activeVariant?.stock ?? 0;
   const isWishlisted = wishlistIds.includes(matchedProduct.id);
@@ -159,35 +166,25 @@ export function ItemDetailPage({
 
       {/* Contiguous Purchase Module */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-        <div className="lg:col-span-7 bg-[#EAEAE5] border border-[#DCDCD6] lg:sticky lg:top-24 overflow-hidden">
-          {displayImage ? (
-            <img
-              key={displayImage}
-              src={displayImage}
-              alt={
-                activeVariant
-                  ? `${matchedProduct.name} — ${activeVariant.label}`
-                  : matchedProduct.name
-              }
-              className="w-full h-full max-h-[560px] object-cover aspect-[4/3]"
-            />
-          ) : (
-            <div className="w-full aspect-[4/3] flex items-center justify-center text-sm text-[#5A5A54]">
-              Chưa có hình ảnh
-            </div>
-          )}
+        <div className="lg:col-span-7 lg:sticky lg:top-24 min-w-0">
+          <ProductGallery
+            product={matchedProduct}
+            activeVariant={activeVariant ?? undefined}
+            aspectClass="aspect-[4/3]"
+            zoomable
+          />
         </div>
 
-        <div className="lg:col-span-5 bg-white border border-[#DCDCD6] p-6 sm:p-8 space-y-6 lg:sticky lg:top-24">
+        <div className="lg:col-span-5 bg-white border border-[#DCDCD6] p-6 sm:p-8 space-y-6 lg:sticky lg:top-24 min-w-0">
           <div className="space-y-2 border-b border-[#E5E5DF] pb-5">
-            <div className="flex items-center justify-between gap-2 text-xs font-mono-tabular text-[#5A5A54]">
-              <span>{matchedProduct.category.toUpperCase()}</span>
-              <span>{matchedProduct.sku}</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono-tabular text-[#5A5A54]">
+              <span className="break-words">{matchedProduct.category.toUpperCase()}</span>
+              <span className="shrink-0">{matchedProduct.sku}</span>
             </div>
-            <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#141413] leading-tight">
+            <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#141413] leading-tight break-words">
               {matchedProduct.name}
             </h1>
-            <p className="text-sm text-[#4A4A44]">{matchedProduct.subtitle}</p>
+            <p className="text-sm text-[#4A4A44] break-words">{matchedProduct.subtitle}</p>
             <div className="pt-2 flex items-baseline gap-3">
               <span className="font-mono-tabular text-2xl font-semibold text-[#141413]">
                 {formatVnd(displayPrice)}
@@ -294,9 +291,19 @@ export function ItemDetailPage({
             Mua ngay &amp; Thanh toán
           </button>
 
-          <div className="pt-4 border-t border-[#E5E5DF] space-y-3 text-sm text-[#4A4A44] leading-relaxed">
-            <p>{matchedProduct.description}</p>
-            <p className="text-xs text-[#5A5A54]">Kích thước: {matchedProduct.dimensions}</p>
+          <div className="pt-4 border-t border-[#E5E5DF] space-y-3 text-sm text-[#4A4A44] leading-relaxed break-words">
+            <p className="whitespace-pre-line">{matchedProduct.description}</p>
+            {matchedProduct.craftStory && (
+              <p className="text-xs text-[#5A5A54] whitespace-pre-line">
+                {matchedProduct.craftStory}
+              </p>
+            )}
+            <p className="text-xs text-[#5A5A54]">
+              Kích thước: {matchedProduct.dimensions} · Khối lượng: {matchedProduct.weight}
+            </p>
+            {matchedProduct.careGuide && (
+              <p className="text-xs text-[#5A5A54]">Bảo quản: {matchedProduct.careGuide}</p>
+            )}
           </div>
         </div>
       </div>

@@ -20,16 +20,22 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Settings,
   Trash2,
   Unlock,
   Users,
-  X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { AdminProductEditorModal } from '../components/admin/AdminProductEditorModal';
+import { AdminStorefrontPanel } from '../components/admin/AdminStorefrontPanel';
 import { QuotesManagementPanel } from '../components/QuotesManagementPanel';
 import { useAuth } from '../contexts/AuthContext';
-import { CATALOG_PRODUCTS, PRODUCT_CATEGORY_OPTIONS } from '../data/catalog';
+import {
+  CATALOG_PRODUCTS,
+  MATERIAL_FILTERS,
+  PRODUCT_CATEGORY_OPTIONS,
+} from '../data/catalog';
 import { db } from '../lib/firebase';
 import { formatDateTime, formatVnd } from '../lib/format';
 import {
@@ -45,7 +51,7 @@ import type {
   OrderRecord,
   OrderStatus,
   Product,
-  ProductCategory,
+  StoreSettingsRecord,
   UserProfileData,
   UserRole,
 } from '../types/store';
@@ -54,6 +60,8 @@ interface AdminWorkspacePageProps {
   products: Product[];
   orders: OrderRecord[];
   ordersLoading: boolean;
+  storeSettings: StoreSettingsRecord;
+  onSaveStoreSettings: (patch: Partial<StoreSettingsRecord>) => Promise<void>;
   onSaveProduct: (product: Product, isNew: boolean) => Promise<void>;
   onDeleteProduct: (productId: string) => Promise<void>;
   onTogglePublishProduct: (product: Product) => Promise<void>;
@@ -64,12 +72,12 @@ interface AdminWorkspacePageProps {
   onToast: (msg: string) => void;
 }
 
-const CATEGORIES = PRODUCT_CATEGORY_OPTIONS;
-
 export function AdminWorkspacePage({
   products,
   orders,
   ordersLoading,
+  storeSettings,
+  onSaveStoreSettings,
   onSaveProduct,
   onDeleteProduct,
   onTogglePublishProduct,
@@ -82,17 +90,18 @@ export function AdminWorkspacePage({
   const location = useLocation();
   const { user, isAdmin } = useAuth();
 
-  const activeTab: 'dashboard' | 'users' | 'items' | 'orders' | 'quotes' = location.pathname.includes(
-    '/admin/users',
-  )
-    ? 'users'
-    : location.pathname.includes('/admin/items')
-      ? 'items'
-      : location.pathname.includes('/admin/orders')
-        ? 'orders'
-        : location.pathname.includes('/admin/quotes')
-          ? 'quotes'
-          : 'dashboard';
+  const activeTab: 'dashboard' | 'users' | 'items' | 'orders' | 'quotes' | 'settings' =
+    location.pathname.includes('/admin/users')
+      ? 'users'
+      : location.pathname.includes('/admin/items')
+        ? 'items'
+        : location.pathname.includes('/admin/orders')
+          ? 'orders'
+          : location.pathname.includes('/admin/quotes')
+            ? 'quotes'
+            : location.pathname.includes('/admin/settings')
+              ? 'settings'
+              : 'dashboard';
 
   const [usersList, setUsersList] = useState<UserProfileData[]>([]);
   const [usersLoading, setUsersLoading] = useState(true);
@@ -111,7 +120,6 @@ export function AdminWorkspacePage({
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [isNewProduct, setIsNewProduct] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
-  const [savingProduct, setSavingProduct] = useState(false);
   const [confirmTarget, setConfirmTarget] = useState<{
     type: 'product' | 'order';
     id: string;
@@ -119,15 +127,25 @@ export function AdminWorkspacePage({
   } | null>(null);
   const [deletingTarget, setDeletingTarget] = useState(false);
 
-  const [fName, setFName] = useState('');
-  const [fSku, setFSku] = useState('');
-  const [fCategory, setFCategory] = useState<Exclude<ProductCategory, 'Tất cả'>>('Đèn kiến trúc');
-  const [fPrice, setFPrice] = useState('');
-  const [fSubtitle, setFSubtitle] = useState('');
-  const [fImage, setFImage] = useState('');
-  const [fDimensions, setFDimensions] = useState('');
-  const [fDescription, setFDescription] = useState('');
-  const [fPublished, setFPublished] = useState(true);
+  const categorySuggestions = useMemo(() => {
+    const set = new Set<string>(PRODUCT_CATEGORY_OPTIONS);
+    products.forEach((p) => {
+      if (p.category?.trim()) set.add(p.category.trim());
+    });
+    return Array.from(set);
+  }, [products]);
+
+  const materialSuggestions = useMemo(() => {
+    const set = new Set<string>(
+      MATERIAL_FILTERS.filter((m) => m !== 'Tất cả chất liệu'),
+    );
+    products.forEach((p) => {
+      p.materials?.forEach((m) => {
+        if (m?.trim()) set.add(m.trim());
+      });
+    });
+    return Array.from(set);
+  }, [products]);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -215,107 +233,13 @@ export function AdminWorkspacePage({
   const openAddForm = () => {
     setIsNewProduct(true);
     setEditingProduct(null);
-    setFName('');
-    setFSku(`HS-${String(Date.now()).slice(-4)}`);
-    setFCategory('Đèn kiến trúc');
-    setFPrice('2500000');
-    setFSubtitle('');
-    setFImage('');
-    setFDimensions('');
-    setFDescription('');
-    setFPublished(true);
     setFormOpen(true);
   };
 
   const openEditForm = (p: Product) => {
     setIsNewProduct(false);
     setEditingProduct(p);
-    setFName(p.name);
-    setFSku(p.sku);
-    setFCategory(p.category);
-    setFPrice(String(p.price));
-    setFSubtitle(p.subtitle || '');
-    setFImage(p.image || '');
-    setFDimensions(p.dimensions || '');
-    setFDescription(p.description || '');
-    setFPublished(p.isPublished !== false);
     setFormOpen(true);
-  };
-
-  const handleSubmitProduct = async (e: FormEvent) => {
-    e.preventDefault();
-    const cleanName = fName.trim();
-    const cleanSku = fSku.trim();
-    const parsedPrice = Number(fPrice);
-    const cleanImage = fImage.trim();
-
-    if (cleanName.length < 2) {
-      onToast('Tên sản phẩm cần tối thiểu 2 ký tự.');
-      return;
-    }
-    if (cleanSku.length < 2) {
-      onToast('Mã SKU cần tối thiểu 2 ký tự.');
-      return;
-    }
-    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
-      onToast('Giá bán phải là số hợp lệ lớn hơn hoặc bằng 0.');
-      return;
-    }
-    if (cleanImage.length > 300) {
-      onToast('Đường dẫn hình ảnh tối đa 300 ký tự.');
-      return;
-    }
-
-    setSavingProduct(true);
-    try {
-      const id = isNewProduct
-        ? `prod_${Date.now()}_${Math.floor(100 + Math.random() * 899)}`
-        : editingProduct!.id;
-      const baseVariants = editingProduct?.variants?.length
-        ? editingProduct.variants
-        : [
-            {
-              id: `${id}_v1`,
-              label: 'Phiên bản tiêu chuẩn',
-              material: 'Hoàn thiện xưởng',
-              swatchHex: '#141413',
-              priceDelta: 0,
-              stock: 10,
-            },
-          ];
-      const payload: Product = {
-        id,
-        sku: cleanSku.slice(0, 32),
-        name: cleanName.slice(0, 120),
-        subtitle: fSubtitle.trim().slice(0, 200),
-        category: fCategory,
-        price: Math.round(parsedPrice),
-        image: cleanImage || editingProduct?.image,
-        dimensions: fDimensions.trim() || 'Theo tiêu chuẩn xưởng',
-        weight: editingProduct?.weight || '2.0 kg',
-        leadTime: editingProduct?.leadTime || 'Giao trong 2–4 ngày',
-        careGuide: editingProduct?.careGuide || 'Lau khô bằng khăn mềm.',
-        description: fDescription.trim().slice(0, 1000) || fSubtitle.trim(),
-        craftStory: editingProduct?.craftStory || 'Chế tác thủ công tại xưởng HIÊN STUDIO.',
-        active: fPublished,
-        isPublished: fPublished,
-        createdBy: editingProduct?.createdBy || user?.uid,
-        featuredRank: editingProduct?.featuredRank ?? 99,
-        materials: editingProduct?.materials ?? ['Gốm sa thạch'],
-        variants: baseVariants,
-        specs: editingProduct?.specs?.length
-          ? editingProduct.specs
-          : [{ label: 'Xuất xứ', value: 'HIÊN STUDIO' }],
-        baseRating: editingProduct?.baseRating ?? 5,
-        baseReviewCount: editingProduct?.baseReviewCount ?? 0,
-      };
-      await onSaveProduct(payload, isNewProduct);
-      setFormOpen(false);
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Không thể lưu sản phẩm.');
-    } finally {
-      setSavingProduct(false);
-    }
   };
 
   const handleSeedCatalog = async () => {
@@ -385,12 +309,14 @@ export function AdminWorkspacePage({
     activeTab === 'users'
       ? 'Quản lý người dùng & Phân quyền'
       : activeTab === 'items'
-        ? 'Kho hàng & Nội dung (Toàn quyền CRUD)'
+        ? 'Kho hàng & Nội dung (Tùy chỉnh không giới hạn)'
         : activeTab === 'orders'
           ? 'Quản lý vòng đời đơn hàng'
           : activeTab === 'quotes'
             ? 'Yêu cầu báo giá & Chế tác B2B'
-            : 'Tổng quan quản trị';
+            : activeTab === 'settings'
+              ? 'Giao diện cửa hàng & Thương hiệu'
+              : 'Tổng quan quản trị';
 
   return (
     <div className="mx-auto max-w-[1440px] px-4 sm:px-8 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 min-h-[75vh]">
@@ -457,6 +383,17 @@ export function AdminWorkspacePage({
           >
             <FileText className="w-4 h-4" />
             <span>Báo giá B2B</span>
+          </Link>
+          <Link
+            to="/admin/settings"
+            className={`h-10 px-3 text-xs font-medium inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 transition-colors ${
+              activeTab === 'settings'
+                ? 'bg-[#141413] text-white'
+                : 'text-[#4A4A44] hover:bg-[#EAEAE5] hover:text-[#141413]'
+            }`}
+          >
+            <Settings className="w-4 h-4" />
+            <span>Giao diện</span>
           </Link>
 
           <div className="lg:pt-3 lg:mt-3 lg:border-t border-[#E5E5DF] shrink-0">
@@ -934,137 +871,30 @@ export function AdminWorkspacePage({
         {activeTab === 'quotes' && (
           <QuotesManagementPanel canDelete={true} onToast={onToast} />
         )}
+
+        {/* STOREFRONT SETTINGS */}
+        {activeTab === 'settings' && (
+          <AdminStorefrontPanel
+            storeSettings={storeSettings}
+            userId={user?.uid || ''}
+            onSaveStoreSettings={onSaveStoreSettings}
+            onToast={onToast}
+          />
+        )}
       </div>
 
-      {/* Add / Edit Product Modal */}
-      {formOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-lg bg-white border border-[#DCDCD6] max-h-[90vh] overflow-y-auto p-6 space-y-5">
-            <div className="flex items-center justify-between border-b border-[#E5E5DF] pb-3">
-              <h2 className="font-display text-2xl font-semibold text-[#141413]">
-                {isNewProduct ? 'Thêm sản phẩm mới' : 'Chỉnh sửa sản phẩm'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setFormOpen(false)}
-                className="p-1 text-[#5A5A54] hover:text-[#141413] cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <form onSubmit={(e) => void handleSubmitProduct(e)} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-medium">Tên sản phẩm *</label>
-                  <input
-                    required
-                    value={fName}
-                    onChange={(e) => setFName(e.target.value)}
-                    className="w-full h-10 px-3 border border-[#DCDCD6] text-xs"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-medium">Mã SKU *</label>
-                  <input
-                    required
-                    value={fSku}
-                    onChange={(e) => setFSku(e.target.value)}
-                    className="w-full h-10 px-3 border border-[#DCDCD6] text-xs font-mono-tabular"
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-medium">Danh mục</label>
-                  <select
-                    value={fCategory}
-                    onChange={(e) =>
-                      setFCategory(e.target.value as Exclude<ProductCategory, 'Tất cả'>)
-                    }
-                    className="w-full h-10 px-3 border border-[#DCDCD6] text-xs bg-white"
-                  >
-                    {CATEGORIES.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-medium">Giá bán (VNĐ) *</label>
-                  <input
-                    type="number"
-                    required
-                    min={0}
-                    value={fPrice}
-                    onChange={(e) => setFPrice(e.target.value)}
-                    className="w-full h-10 px-3 border border-[#DCDCD6] text-xs font-mono-tabular"
-                  />
-                </div>
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-medium">Mô tả ngắn</label>
-                <input
-                  value={fSubtitle}
-                  onChange={(e) => setFSubtitle(e.target.value)}
-                  className="w-full h-10 px-3 border border-[#DCDCD6] text-xs"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-medium">Đường dẫn hình ảnh</label>
-                <input
-                  value={fImage}
-                  onChange={(e) => setFImage(e.target.value)}
-                  placeholder="https://... hoặc /src/assets/..."
-                  className="w-full h-10 px-3 border border-[#DCDCD6] text-xs"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-medium">Kích thước</label>
-                <input
-                  value={fDimensions}
-                  onChange={(e) => setFDimensions(e.target.value)}
-                  className="w-full h-10 px-3 border border-[#DCDCD6] text-xs"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-medium">Mô tả chi tiết</label>
-                <textarea
-                  rows={3}
-                  value={fDescription}
-                  onChange={(e) => setFDescription(e.target.value)}
-                  className="w-full p-3 border border-[#DCDCD6] text-xs"
-                />
-              </div>
-              <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={fPublished}
-                  onChange={(e) => setFPublished(e.target.checked)}
-                  className="accent-[#1B43D6]"
-                />
-                <span>Hiển thị công khai trên cửa hàng (isPublished)</span>
-              </label>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setFormOpen(false)}
-                  className="h-10 px-4 border border-[#DCDCD6] text-xs font-medium cursor-pointer"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingProduct}
-                  className="h-10 px-5 bg-[#141413] text-white text-xs font-medium hover:bg-[#1B43D6] disabled:opacity-50 cursor-pointer"
-                >
-                  {savingProduct ? 'Đang lưu...' : 'Lưu sản phẩm'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {/* Spacious Unlimited Product & Media Studio Modal */}
+      <AdminProductEditorModal
+        open={formOpen}
+        isNew={isNewProduct}
+        product={editingProduct}
+        categorySuggestions={categorySuggestions}
+        materialSuggestions={materialSuggestions}
+        userId={user?.uid || ''}
+        onClose={() => setFormOpen(false)}
+        onSave={onSaveProduct}
+        onToast={onToast}
+      />
 
       {/* In-app Delete Confirmation Modal (works cleanly inside sandboxed iframes) */}
       {confirmTarget && (
