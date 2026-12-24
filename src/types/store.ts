@@ -3,7 +3,11 @@ export type ProductCategory =
   | 'Đèn kiến trúc'
   | 'Gốm thủ công'
   | 'Nội thất gỗ'
-  | 'Vật phẩm bàn trà';
+  | 'Vật phẩm bàn trà'
+  | 'Dệt & Chăn gối'
+  | 'Tranh & Điêu khắc'
+  | 'Gương & Phụ kiện tường'
+  | 'Hương & Nến thơm';
 
 export interface ProductVariant {
   id: string;
@@ -366,3 +370,54 @@ export interface CustomerNoteRecord {
   updatedAtIso: string;
 }
 
+export type AppNotificationType =
+  | 'ORDER_NEW'
+  | 'ORDER_STATUS'
+  | 'PAYMENT'
+  | 'CHAT'
+  | 'QUOTE_NEW'
+  | 'QUOTE_UPDATED';
+
+export interface AppNotificationRecord {
+  id: string;
+  recipientUid: string; // User UID or 'STAFF_ADMIN'
+  senderUid: string;
+  type: AppNotificationType;
+  title: string;
+  body: string;
+  linkPath: string;
+  isRead: boolean;
+  createdAtIso: string;
+}
+
+export type CustomQuoteStatus =
+  | 'SUBMITTED'
+  | 'QUOTING'
+  | 'QUOTED'
+  | 'APPROVED'
+  | 'DECLINED';
+
+export interface CustomQuoteRecord {
+  id: string;
+  quoteCode: string;
+  userId: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  category: Exclude<ProductCategory, 'Tất cả'>;
+  referenceProductId?: string;
+  referenceProductName?: string;
+  dimensions: string;
+  materialNote: string;
+  quantity: number;
+  budgetRange: string;
+  targetDate: string;
+  description: string;
+  status: CustomQuoteStatus;
+  quotedPrice?: number;
+  quotedLeadTime?: string;
+  workshopNote?: string;
+  updatedBy?: string;
+  createdAtIso: string;
+  updatedAtIso: string;
+}

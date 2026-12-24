@@ -100,7 +100,7 @@ export function ProductCard({
         {/* Finish Swatches + Price + Quick Add */}
         <div className="pt-3 border-t border-[#F0F0EC] flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2" role="group" aria-label="Chọn hoàn thiện">
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Chọn hoàn thiện">
               {product.variants.map((variant, idx) => (
                 <button
                   key={variant.id}

@@ -50,6 +50,7 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import { ShopTheRoomSection } from './components/ShopTheRoomSection';
 import { useAuth } from './contexts/AuthContext';
 import { AdminWorkspacePage } from './pages/AdminWorkspacePage';
+import { BespokeQuotePage } from './pages/BespokeQuotePage';
 import { CheckoutPage } from './pages/CheckoutPage';
 import { ExplorePage } from './pages/ExplorePage';
 import { ForbiddenPage } from './pages/ForbiddenPage';
@@ -68,6 +69,8 @@ import {
 import { uploadChatMediaFile } from './lib/chatMedia';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from './lib/firebase';
 import { formatVnd, STORE_VOUCHERS } from './lib/format';
+import { pushNotification, STAFF_ADMIN_INBOX } from './lib/notifications';
+import { ORDER_STATUS_LABELS } from './lib/rbac';
 import type {
   ActivityLogAction,
   ActivityLogRecord,
@@ -489,7 +492,9 @@ export default function App() {
         ov.variants && ov.variants.length > 0
           ? ov.variants.map((ovVar) => {
               const baseMatch = base.variants.find((bv) => bv.id === ovVar.id);
-              return baseMatch ? { ...baseMatch, ...ovVar } : ovVar;
+              return baseMatch
+                ? { ...baseMatch, ...ovVar, image: ovVar.image || baseMatch.image }
+                : ovVar;
             })
           : base.variants;
 
@@ -501,7 +506,7 @@ export default function App() {
         category: ov.category || base.category,
         price: ov.price ?? base.price,
         compareAtPrice: ov.compareAtPrice ?? base.compareAtPrice,
-        image: ov.image ?? base.image,
+        image: ov.image || base.image,
         dimensions: ov.dimensions ?? base.dimensions,
         leadTime: ov.leadTime ?? base.leadTime,
         description: ov.description ?? base.description,
@@ -1894,6 +1899,14 @@ export default function App() {
           targetId: payload.orderCode,
           summary: `Khách ${payload.customerName} tạo đơn #${payload.orderCode} (${formatVnd(payload.totalAmount)})`,
         });
+        void pushNotification({
+          recipientUid: STAFF_ADMIN_INBOX,
+          senderUid: user.uid,
+          type: 'ORDER_NEW',
+          title: `Đơn hàng mới #${payload.orderCode}`,
+          body: `${payload.customerName} · ${formatVnd(payload.totalAmount)} · ${payload.paymentMethod === 'COD' ? 'COD' : 'Chuyển khoản'}`,
+          linkPath: '/staff/orders',
+        });
       } catch (err) {
         handleFirestoreError(err, OperationType.CREATE, path);
       }
@@ -1983,6 +1996,25 @@ export default function App() {
             targetId: orderCode,
             summary: `Xác nhận thanh toán ${formatVnd(payment.paidAmount)} cho đơn #${orderCode} (${payment.gateway})`,
           });
+          if (isAdmin && targetOrder?.userId && targetOrder.userId !== user.uid) {
+            void pushNotification({
+              recipientUid: targetOrder.userId,
+              senderUid: user.uid,
+              type: 'PAYMENT',
+              title: `Đã xác nhận thanh toán #${orderCode}`,
+              body: `Xưởng đã ghi nhận ${formatVnd(payment.paidAmount)} qua ${payment.gateway}.`,
+              linkPath: '/my-orders',
+            });
+          } else if (!isAdmin) {
+            void pushNotification({
+              recipientUid: STAFF_ADMIN_INBOX,
+              senderUid: user.uid,
+              type: 'PAYMENT',
+              title: `Khách đã thanh toán #${orderCode}`,
+              body: `${formatVnd(payment.paidAmount)} · ${payment.gateway}`,
+              linkPath: '/staff/orders',
+            });
+          }
           showToast(`Đơn #${orderCode} đã xác nhận thanh toán thành công!`);
         } catch (err) {
           handleFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`);
@@ -2535,6 +2567,16 @@ export default function App() {
           targetId: target.orderCode,
           summary: `Admin cập nhật đơn #${target.orderCode}${patch.status ? ` → ${patch.status}` : ''}${patch.trackingCode ? ` (Vận đơn ${patch.trackingCode})` : ''}`,
         });
+        if (patch.status && patch.status !== target.status && user?.uid && target.userId && target.userId !== user.uid) {
+          void pushNotification({
+            recipientUid: target.userId,
+            senderUid: user.uid,
+            type: 'ORDER_STATUS',
+            title: `Cập nhật đơn hàng #${target.orderCode}`,
+            body: `Trạng thái mới: ${ORDER_STATUS_LABELS[patch.status]}${patch.trackingCode ? ` · Vận đơn ${patch.trackingCode}` : ''}`,
+            linkPath: '/my-orders',
+          });
+        }
       }
       showToast('Đã cập nhật đơn hàng & vận đơn.');
     } catch (err) {
@@ -3158,6 +3200,14 @@ export default function App() {
       unreadByCustomer: 0,
       updatedAt: serverTimestamp(),
     });
+    void pushNotification({
+      recipientUid: STAFF_ADMIN_INBOX,
+      senderUid: uid,
+      type: 'CHAT',
+      title: `Tin nhắn hỗ trợ từ ${senderName || 'Khách hàng'}`,
+      body: lastSummary.slice(0, 200),
+      linkPath: '/admin/console',
+    });
   };
 
   const handleMarkAdminChatRead = useCallback(
@@ -3231,6 +3281,16 @@ export default function App() {
       unreadByAdmin: 0,
       updatedAt: serverTimestamp(),
     });
+    if (input.chatId && input.chatId !== user.uid) {
+      void pushNotification({
+        recipientUid: input.chatId,
+        senderUid: user.uid,
+        type: 'CHAT',
+        title: 'Phản hồi mới từ HIÊN STUDIO',
+        body: lastSummary.slice(0, 200),
+        linkPath: '/my-orders',
+      });
+    }
   };
 
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
@@ -3307,6 +3367,16 @@ export default function App() {
                 onQuickAdd={(p, vid) => void handleAddToCart(p, vid, 1)}
                 onToggleWishlist={(pid) => void handleToggleWishlist(pid)}
                 onToggleCompare={handleToggleCompare}
+              />
+            }
+          />
+          <Route
+            path="/bespoke"
+            element={
+              <BespokeQuotePage
+                products={activeStoreProducts}
+                onOpenChat={() => setChatOpen(true)}
+                onToast={showToast}
               />
             }
           />
@@ -3835,6 +3905,18 @@ export default function App() {
                   className="hover:text-[#141413] cursor-pointer"
                 >
                   Bộ sưu tập hiện hành
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigate('/bespoke');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="hover:text-[#141413] cursor-pointer"
+                >
+                  Đặt chế tác &amp; Báo giá B2B
                 </button>
               </li>
               <li>

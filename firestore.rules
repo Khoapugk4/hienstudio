@@ -255,7 +255,10 @@ service cloud.firestore {
         && data.sku is string && data.sku.size() >= 2 && data.sku.size() <= 32
         && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
         && (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 200))
-        && data.category in ['Đèn kiến trúc', 'Gốm thủ công', 'Nội thất gỗ', 'Vật phẩm bàn trà']
+        && data.category in [
+          'Đèn kiến trúc', 'Gốm thủ công', 'Nội thất gỗ', 'Vật phẩm bàn trà',
+          'Dệt & Chăn gối', 'Tranh & Điêu khắc', 'Gương & Phụ kiện tường', 'Hương & Nến thơm'
+        ]
         && data.price is number && data.price >= 0 && data.price <= 2000000000
         && (!('compareAtPrice' in data) || (data.compareAtPrice is number && data.compareAtPrice >= 0 && data.compareAtPrice <= 2000000000))
         && (!('image' in data) || (data.image is string && data.image.size() <= 300))
@@ -541,6 +544,69 @@ service cloud.firestore {
         && data.note is string && data.note.size() <= 500
         && data.tag in ['REGULAR', 'VIP', 'ARCHITECT', 'PRIORITY']
         && (!('updatedByEmail' in data) || (data.updatedByEmail is string && data.updatedByEmail.size() <= 160))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data, notifId) {
+      return data.keys().hasAll([
+          'id', 'recipientUid', 'senderUid', 'type', 'title',
+          'body', 'linkPath', 'isRead', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'recipientUid', 'senderUid', 'type', 'title',
+          'body', 'linkPath', 'isRead', 'createdAt'
+        ])
+        && data.id is string && data.id == notifId
+        && data.recipientUid is string && data.recipientUid.size() >= 1 && data.recipientUid.size() <= 128
+        && data.recipientUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128
+        && data.type in ['ORDER_NEW', 'ORDER_STATUS', 'PAYMENT', 'CHAT', 'QUOTE_NEW', 'QUOTE_UPDATED']
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 300
+        && data.linkPath is string && data.linkPath.size() >= 1 && data.linkPath.size() <= 160
+        && data.linkPath.matches('^/.*')
+        && data.isRead is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCustomQuote(data, quoteId) {
+      return data.keys().hasAll([
+          'id', 'quoteCode', 'userId', 'customerName', 'customerPhone',
+          'customerEmail', 'category', 'dimensions', 'quantity', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'quoteCode', 'userId', 'customerName', 'customerPhone',
+          'customerEmail', 'category', 'referenceProductId', 'referenceProductName',
+          'dimensions', 'materialNote', 'quantity', 'budgetRange', 'targetDate',
+          'description', 'status', 'quotedPrice', 'quotedLeadTime',
+          'workshopNote', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == quoteId
+        && data.quoteCode is string && data.quoteCode.size() >= 4 && data.quoteCode.size() <= 32
+        && data.quoteCode.matches('^[A-Z0-9\\-]+$')
+        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
+        && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 100
+        && data.customerPhone is string && data.customerPhone.size() >= 8 && data.customerPhone.size() <= 24
+        && data.customerEmail is string && data.customerEmail.size() <= 160
+        && data.category in [
+          'Đèn kiến trúc', 'Gốm thủ công', 'Nội thất gỗ', 'Vật phẩm bàn trà',
+          'Dệt & Chăn gối', 'Tranh & Điêu khắc', 'Gương & Phụ kiện tường', 'Hương & Nến thơm'
+        ]
+        && (!('referenceProductId' in data) || (data.referenceProductId is string && data.referenceProductId.size() <= 64))
+        && (!('referenceProductName' in data) || (data.referenceProductName is string && data.referenceProductName.size() <= 120))
+        && data.dimensions is string && data.dimensions.size() >= 2 && data.dimensions.size() <= 160
+        && (!('materialNote' in data) || (data.materialNote is string && data.materialNote.size() <= 200))
+        && data.quantity is int && data.quantity >= 1 && data.quantity <= 10000
+        && (!('budgetRange' in data) || (data.budgetRange is string && data.budgetRange.size() <= 120))
+        && (!('targetDate' in data) || (data.targetDate is string && data.targetDate.size() <= 48))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 1000))
+        && data.status in ['SUBMITTED', 'QUOTING', 'QUOTED', 'APPROVED', 'DECLINED']
+        && (!('quotedPrice' in data) || (data.quotedPrice is number && data.quotedPrice >= 0 && data.quotedPrice <= 50000000000))
+        && (!('quotedLeadTime' in data) || (data.quotedLeadTime is string && data.quotedLeadTime.size() <= 120))
+        && (!('workshopNote' in data) || (data.workshopNote is string && data.workshopNote.size() <= 500))
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128))
+        && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
@@ -1091,6 +1157,87 @@ service cloud.firestore {
         && incoming().customerKey == existing().customerKey
         && incoming().updatedAt == request.time;
       allow delete: if isAdmin() && isValidId(customerKey);
+    }
+
+    // 15. Real-time Notifications (Scoped to Recipient UID or STAFF_ADMIN Operational Inbox)
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId)
+        && isActiveAccount()
+        && (
+          existing().recipientUid == request.auth.uid
+          || (existing().recipientUid == 'STAFF_ADMIN' && isStaffOrAdmin())
+        );
+      allow list: if isActiveAccount()
+        && (
+          existing().recipientUid == request.auth.uid
+          || (existing().recipientUid == 'STAFF_ADMIN' && isStaffOrAdmin())
+        );
+      allow create: if isActiveAccount()
+        && isValidId(notifId)
+        && isValidNotification(incoming(), notifId)
+        && incoming().senderUid == request.auth.uid
+        && incoming().isRead == false
+        && incoming().createdAt == request.time
+        && (
+          incoming().recipientUid == 'STAFF_ADMIN'
+          || isStaffOrAdmin()
+          || incoming().recipientUid == request.auth.uid
+        );
+      allow update: if isActiveAccount()
+        && isValidId(notifId)
+        && (
+          existing().recipientUid == request.auth.uid
+          || (existing().recipientUid == 'STAFF_ADMIN' && isStaffOrAdmin())
+        )
+        && incoming().isRead == true
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+      allow delete: if isValidId(notifId)
+        && (isAdmin() || (isActiveAccount() && existing().recipientUid == request.auth.uid));
+    }
+
+    // 16. Bespoke Fabrication & B2B Trade Quote Requests
+    match /custom_quotes/{quoteId} {
+      allow get: if isValidId(quoteId)
+        && isActiveAccount()
+        && (existing().userId == request.auth.uid || isStaffOrAdmin());
+      allow list: if isActiveAccount()
+        && (existing().userId == request.auth.uid || isStaffOrAdmin());
+      allow create: if isActiveAccount()
+        && isValidId(quoteId)
+        && isValidCustomQuote(incoming(), quoteId)
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'SUBMITTED'
+        && !('quotedPrice' in incoming())
+        && !('quotedLeadTime' in incoming())
+        && !('workshopNote' in incoming())
+        && !('updatedBy' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isActiveAccount()
+        && isValidId(quoteId)
+        && isValidCustomQuote(incoming(), quoteId)
+        && incoming().id == existing().id
+        && incoming().quoteCode == existing().quoteCode
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isStaffOrAdmin()
+            && (!('updatedBy' in incoming()) || incoming().updatedBy == request.auth.uid)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'quotedPrice', 'quotedLeadTime', 'workshopNote',
+              'updatedBy', 'updatedAt'
+            ])
+          )
+          || (
+            existing().userId == request.auth.uid
+            && existing().status == 'QUOTED'
+            && incoming().status in ['APPROVED', 'DECLINED']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(quoteId);
     }
   }
 }

@@ -162,8 +162,13 @@ export function ItemDetailPage({
         <div className="lg:col-span-7 bg-[#EAEAE5] border border-[#DCDCD6] lg:sticky lg:top-24 overflow-hidden">
           {displayImage ? (
             <img
+              key={displayImage}
               src={displayImage}
-              alt={matchedProduct.name}
+              alt={
+                activeVariant
+                  ? `${matchedProduct.name} — ${activeVariant.label}`
+                  : matchedProduct.name
+              }
               className="w-full h-full max-h-[560px] object-cover aspect-[4/3]"
             />
           ) : (

@@ -2255,6 +2255,10 @@ export function AdminPage({
                         <option value="Gốm thủ công">Gốm thủ công</option>
                         <option value="Nội thất gỗ">Nội thất gỗ</option>
                         <option value="Vật phẩm bàn trà">Vật phẩm bàn trà</option>
+                        <option value="Dệt & Chăn gối">Dệt &amp; Chăn gối</option>
+                        <option value="Tranh & Điêu khắc">Tranh &amp; Điêu khắc</option>
+                        <option value="Gương & Phụ kiện tường">Gương &amp; Phụ kiện tường</option>
+                        <option value="Hương & Nến thơm">Hương &amp; Nến thơm</option>
                       </select>
                     </div>
                   </div>

@@ -19,7 +19,10 @@ function BlueprintSvg({
 }) {
   const accentColor = activeVariant?.swatchHex || '#1B43D6';
   const isDarkVariant =
-    activeVariant?.id === 'arc07-cobalt' || activeVariant?.id === 'arc08-walnut';
+    activeVariant?.id === 'arc07-cobalt' ||
+    activeVariant?.id === 'arc07-charcoal-alu' ||
+    activeVariant?.id === 'arc08-walnut' ||
+    activeVariant?.id === 'arc08-smoked-ironwood';
   const primaryFill = activeVariant?.swatchHex || '#F8F8F5';
   const variantTag = activeVariant?.label ? activeVariant.label.toUpperCase() : 'TIÊU CHUẨN';
 
@@ -292,6 +295,7 @@ export function ProductVisual({
       {resolvedSrc && !imgFailed ? (
         <>
           <img
+            key={resolvedSrc}
             src={resolvedSrc}
             alt={
               activeVariant

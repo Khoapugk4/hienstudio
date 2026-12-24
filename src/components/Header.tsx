@@ -2,6 +2,7 @@ import { Menu, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import type { UserRole } from '../types/store';
+import { NotificationBell } from './NotificationBell';
 
 interface HeaderProps {
   cartCount: number;
@@ -36,6 +37,7 @@ export function Header({
   const navItems: NavItem[] = !isSignedIn
     ? [
         { label: 'Khám phá', to: '/explore' },
+        { label: 'Chế tác', to: '/bespoke' },
         { label: 'Đăng nhập', to: '/login' },
         { label: 'Đăng ký', to: '/register' },
       ]
@@ -47,16 +49,19 @@ export function Header({
             { label: 'Quản lý người dùng', to: '/admin/users' },
             { label: 'Kho hàng', to: '/admin/items' },
             { label: 'Đơn hàng', to: '/admin/orders' },
+            { label: 'Báo giá', to: '/admin/quotes' },
           ]
         : role === 'user'
           ? [
               { label: 'Bàn làm việc', to: '/staff/dashboard' },
               { label: 'Quản lý nội dung', to: '/staff/items' },
               { label: 'Xử lý đơn hàng', to: '/staff/orders' },
+              { label: 'Báo giá', to: '/staff/quotes' },
               { label: 'Hồ sơ cá nhân', to: '/profile' },
             ]
           : [
               { label: 'Khám phá', to: '/explore' },
+              { label: 'Chế tác', to: '/bespoke' },
               { label: 'Đơn hàng của tôi', to: '/my-orders' },
               { label: 'Hồ sơ cá nhân', to: '/profile' },
             ];
@@ -108,8 +113,9 @@ export function Header({
           )}
         </nav>
 
-        {/* Zone 3: Primary Action + Mobile/Tablet Menu Trigger */}
+        {/* Zone 3: Notification Bell + Primary Action + Mobile/Tablet Menu Trigger */}
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {isSignedIn && !isLocked && <NotificationBell />}
           {showCartButton ? (
             <button
               type="button"

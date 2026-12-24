@@ -2,6 +2,7 @@ import {
   Box,
   ClipboardList,
   Edit3,
+  FileText,
   LayoutDashboard,
   Plus,
   Search,
@@ -9,7 +10,9 @@ import {
 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { QuotesManagementPanel } from '../components/QuotesManagementPanel';
 import { useAuth } from '../contexts/AuthContext';
+import { PRODUCT_CATEGORY_OPTIONS } from '../data/catalog';
 import { formatDateTime, formatVnd } from '../lib/format';
 import { ORDER_STATUS_COLOR, ORDER_STATUS_LABELS } from '../lib/rbac';
 import type { OrderRecord, OrderStatus, Product, ProductCategory } from '../types/store';
@@ -23,12 +26,7 @@ interface StaffWorkspacePageProps {
   onToast: (msg: string) => void;
 }
 
-const CATEGORIES: Exclude<ProductCategory, 'Tất cả'>[] = [
-  'Đèn kiến trúc',
-  'Gốm thủ công',
-  'Nội thất gỗ',
-  'Vật phẩm bàn trà',
-];
+const CATEGORIES = PRODUCT_CATEGORY_OPTIONS;
 
 export function StaffWorkspacePage({
   products,
@@ -41,11 +39,15 @@ export function StaffWorkspacePage({
   const location = useLocation();
   const { user, profile } = useAuth();
 
-  const activeTab: 'dashboard' | 'items' | 'orders' = location.pathname.includes('/staff/items')
+  const activeTab: 'dashboard' | 'items' | 'orders' | 'quotes' = location.pathname.includes(
+    '/staff/items',
+  )
     ? 'items'
     : location.pathname.includes('/staff/orders')
       ? 'orders'
-      : 'dashboard';
+      : location.pathname.includes('/staff/quotes')
+        ? 'quotes'
+        : 'dashboard';
 
   const [itemSearch, setItemSearch] = useState('');
   const [orderSearch, setOrderSearch] = useState('');
@@ -213,7 +215,9 @@ export function StaffWorkspacePage({
       ? 'Quản lý nội dung sản phẩm'
       : activeTab === 'orders'
         ? 'Xử lý đơn hàng'
-        : 'Bàn làm việc nhân viên';
+        : activeTab === 'quotes'
+          ? 'Yêu cầu báo giá & Chế tác'
+          : 'Bàn làm việc nhân viên';
 
   return (
     <div className="mx-auto max-w-[1440px] px-4 sm:px-8 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 min-h-[75vh]">
@@ -260,6 +264,17 @@ export function StaffWorkspacePage({
           >
             <ClipboardList className="w-4 h-4" />
             <span>Xử lý đơn hàng</span>
+          </Link>
+          <Link
+            to="/staff/quotes"
+            className={`h-10 px-3 text-xs font-medium inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 transition-colors ${
+              activeTab === 'quotes'
+                ? 'bg-[#141413] text-white'
+                : 'text-[#4A4A44] hover:bg-[#EAEAE5] hover:text-[#141413]'
+            }`}
+          >
+            <FileText className="w-4 h-4" />
+            <span>Báo giá B2B</span>
           </Link>
         </nav>
       </aside>
@@ -532,6 +547,11 @@ export function StaffWorkspacePage({
               </table>
             </div>
           </div>
+        )}
+
+        {/* QUOTES TAB */}
+        {activeTab === 'quotes' && (
+          <QuotesManagementPanel canDelete={false} onToast={onToast} />
         )}
       </div>
 

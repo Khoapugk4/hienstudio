@@ -14,6 +14,7 @@ import {
   Edit3,
   Eye,
   EyeOff,
+  FileText,
   LayoutDashboard,
   Lock,
   Plus,
@@ -26,8 +27,9 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { QuotesManagementPanel } from '../components/QuotesManagementPanel';
 import { useAuth } from '../contexts/AuthContext';
-import { CATALOG_PRODUCTS } from '../data/catalog';
+import { CATALOG_PRODUCTS, PRODUCT_CATEGORY_OPTIONS } from '../data/catalog';
 import { db } from '../lib/firebase';
 import { formatDateTime, formatVnd } from '../lib/format';
 import {
@@ -62,12 +64,7 @@ interface AdminWorkspacePageProps {
   onToast: (msg: string) => void;
 }
 
-const CATEGORIES: Exclude<ProductCategory, 'Tất cả'>[] = [
-  'Đèn kiến trúc',
-  'Gốm thủ công',
-  'Nội thất gỗ',
-  'Vật phẩm bàn trà',
-];
+const CATEGORIES = PRODUCT_CATEGORY_OPTIONS;
 
 export function AdminWorkspacePage({
   products,
@@ -85,7 +82,7 @@ export function AdminWorkspacePage({
   const location = useLocation();
   const { user, isAdmin } = useAuth();
 
-  const activeTab: 'dashboard' | 'users' | 'items' | 'orders' = location.pathname.includes(
+  const activeTab: 'dashboard' | 'users' | 'items' | 'orders' | 'quotes' = location.pathname.includes(
     '/admin/users',
   )
     ? 'users'
@@ -93,7 +90,9 @@ export function AdminWorkspacePage({
       ? 'items'
       : location.pathname.includes('/admin/orders')
         ? 'orders'
-        : 'dashboard';
+        : location.pathname.includes('/admin/quotes')
+          ? 'quotes'
+          : 'dashboard';
 
   const [usersList, setUsersList] = useState<UserProfileData[]>([]);
   const [usersLoading, setUsersLoading] = useState(true);
@@ -389,7 +388,9 @@ export function AdminWorkspacePage({
         ? 'Kho hàng & Nội dung (Toàn quyền CRUD)'
         : activeTab === 'orders'
           ? 'Quản lý vòng đời đơn hàng'
-          : 'Tổng quan quản trị';
+          : activeTab === 'quotes'
+            ? 'Yêu cầu báo giá & Chế tác B2B'
+            : 'Tổng quan quản trị';
 
   return (
     <div className="mx-auto max-w-[1440px] px-4 sm:px-8 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 min-h-[75vh]">
@@ -445,6 +446,17 @@ export function AdminWorkspacePage({
           >
             <ClipboardList className="w-4 h-4" />
             <span>Đơn hàng</span>
+          </Link>
+          <Link
+            to="/admin/quotes"
+            className={`h-10 px-3 text-xs font-medium inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 transition-colors ${
+              activeTab === 'quotes'
+                ? 'bg-[#141413] text-white'
+                : 'text-[#4A4A44] hover:bg-[#EAEAE5] hover:text-[#141413]'
+            }`}
+          >
+            <FileText className="w-4 h-4" />
+            <span>Báo giá B2B</span>
           </Link>
 
           <div className="lg:pt-3 lg:mt-3 lg:border-t border-[#E5E5DF] shrink-0">
@@ -916,6 +928,11 @@ export function AdminWorkspacePage({
               </table>
             </div>
           </div>
+        )}
+
+        {/* QUOTES MANAGEMENT */}
+        {activeTab === 'quotes' && (
+          <QuotesManagementPanel canDelete={true} onToast={onToast} />
         )}
       </div>
 
